@@ -43,10 +43,6 @@ export class SettingsPanel {
 
     const themeRow = document.createElement('div');
     themeRow.className = 'row theme-row';
-    const label = document.createElement('span');
-    label.className = 'lbl';
-    label.textContent = 'THEME';
-    themeRow.appendChild(label);
     const seg = document.createElement('div');
     seg.className = 'seg';
     (['auto', 'light', 'dark'] as const).forEach((t) => {
@@ -115,5 +111,7 @@ export class SettingsPanel {
 
   setStatus(s: SourceStatus): void {
     this.statusDot.dataset.status = s;
+    this.statusDot.title = s;
+    this.statusDot.setAttribute('aria-label', s);
   }
 }

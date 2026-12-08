@@ -26,17 +26,22 @@ interface Wave {
   r: number;
   v: number;
   maxR: number;
+  /** click wave: hot accent, slow, bold. idle hint: faint oil-colored pulse */
+  strong: boolean;
 }
 
 interface Poly {
   pts: [number, number][];
-  fill: string;
+  cy: number; // blob center y in unit space — used for light-from-top shading
 }
 
 /**
  * Fullscreen pixel renderer: the oil pan, the kernel, the click wave,
  * popcorn on victory. Drawn into a low-res buffer and scaled up with
  * smoothing off → defyallchallenges-style chunky pixels.
+ *
+ * All sizes passed in from outside are CSS pixels; internally everything
+ * is buffer pixels (CSS px / PIXEL).
  */
 export class Scene {
   private buf: HTMLCanvasElement;
@@ -56,6 +61,7 @@ export class Scene {
   private palette: Palette;
   private bw = 0;
   private bh = 0;
+  private _lastT = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -101,9 +107,11 @@ export class Scene {
     return c;
   }
 
-  startWave(kernelR: number): void {
+  /** kernelR in CSS pixels */
+  startWave(kernelRCss: number): void {
+    const kr = kernelRCss / PIXEL;
     const maxR = Math.hypot(this.bw, this.bh);
-    this.waves.push({ r: kernelR * 1.1, v: maxR / 1.1, maxR }); // crosses the pan in ~1.1s
+    this.waves.push({ r: kr * 1.05, v: maxR / 2.2, maxR, strong: true }); // crosses the pan in ~2.2s
   }
 
   popBurst(): void {
@@ -122,7 +130,7 @@ export class Scene {
   }
 
   popKernel(): void {
-    this.popcorn = Scene.makePopcorn(1, makeRng((Math.random() * 1e9) >>> 0));
+    this.popcorn = Scene.makePopcorn(makeRng((Math.random() * 1e9) >>> 0));
     this.popcornScale = 0;
     this.flash = 1;
     this.excitement = 1;
@@ -154,35 +162,39 @@ export class Scene {
     });
   }
 
-  private static makePopcorn(R: number, rand: () => number): Poly[] {
+  /** unit-space popcorn cluster: many small flat-shaded puffs, lit from the top */
+  private static makePopcorn(rand: () => number): Poly[] {
     const polys: Poly[] = [];
-    const n = 11;
+    const n = 20;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + rand() * 0.7;
-      const dist = R * (0.12 + Math.abs(rand()) * 0.55);
+      const a = (i / n) * Math.PI * 2 + rand() * 0.8;
+      const dist = 0.1 + Math.abs(rand()) * 0.5;
       const cx = Math.cos(a) * dist;
-      const cy = Math.sin(a) * dist * 0.85;
-      const br = R * (0.24 + Math.abs(rand()) * 0.26);
+      const cy = Math.sin(a) * dist * 0.8;
+      const br = 0.16 + Math.abs(rand()) * 0.18;
       const verts = 7;
       const pts: [number, number][] = [];
       for (let k = 0; k < verts; k++) {
         const va = (k / verts) * Math.PI * 2;
         const rr = br * (0.72 + Math.abs(rand()) * 0.5);
-        pts.push([cx + Math.cos(va) * rr, cy + Math.sin(va) * rr * 0.9]);
+        pts.push([cx + Math.cos(va) * rr, cy + Math.sin(va) * rr * 0.85]);
       }
-      polys.push({ pts, fill: '' }); // fill assigned by caller palette at draw time
+      polys.push({ pts, cy });
     }
-    polys.sort((a, b) => a.pts[0][0] + a.pts[0][1] - (b.pts[0][0] + b.pts[0][1]));
+    polys.sort((a, b) => a.cy - b.cy); // top puffs first → light shades on top
     return polys;
   }
 
-  draw(tMs: number, state: AppState, kernelR: number): void {
+  /** kernelR in CSS pixels */
+  draw(tMs: number, state: AppState, kernelRCss: number): void {
     const dt = Math.min(0.05, this._lastT ? (tMs - this._lastT) / 1000 : 0.016);
     this._lastT = tMs;
     const p = this.palette;
     const g = this.bctx;
+    const kr = kernelRCss / PIXEL; // buffer px
     const cx = this.bw / 2;
     const cy = this.bh / 2;
+    const maxR = Math.hypot(this.bw, this.bh);
 
     // excitement decays; ambient bubbles keep the oil alive
     this.excitement = Math.max(0, this.excitement - dt * 0.25);
@@ -199,7 +211,6 @@ export class Scene {
     // oil base
     g.fillStyle = p.oil;
     g.fillRect(-8, -8, this.bw + 16, this.bh + 16);
-    const maxR = Math.hypot(this.bw, this.bh);
     const sheen = g.createRadialGradient(cx * 0.7, cy * 0.55, 4, cx * 0.7, cy * 0.55, maxR * 0.75);
     sheen.addColorStop(0, p.sheen);
     sheen.addColorStop(0.45, p.oil);
@@ -264,22 +275,21 @@ export class Scene {
     }
     g.globalAlpha = 1;
 
-    // click wave(s)
+    // click wave(s) + idle hint pulse
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i];
-      w.r += w.v * dt; // v is px/s in buffer space
-      const rr = w.r;
-      if (rr > w.maxR * 1.25) {
+      w.r += w.v * dt;
+      if (w.r > w.maxR * 1.25) {
         this.waves.splice(i, 1);
         continue;
       }
-      const fade = 1 - rr / (w.maxR * 1.25);
+      const fade = 1 - w.r / (w.maxR * 1.25);
       for (let k = 0; k < 3; k++) {
-        g.globalAlpha = fade * (0.85 - k * 0.25);
-        g.strokeStyle = p.wave;
-        g.lineWidth = 2 - k * 0.5;
+        g.globalAlpha = fade * (w.strong ? 1.0 - k * 0.22 : 0.75 - k * 0.22);
+        g.strokeStyle = w.strong ? p.accent : p.wave;
+        g.lineWidth = w.strong ? 2.6 - k * 0.6 : 1.8 - k * 0.4;
         g.beginPath();
-        g.arc(cx, cy, Math.max(0.1, rr - k * 5), 0, Math.PI * 2);
+        g.arc(cx, cy, Math.max(0.1, w.r - k * 4), 0, Math.PI * 2);
         g.stroke();
       }
     }
@@ -288,7 +298,7 @@ export class Scene {
     // idle hint pulse — a faint ring inviting the tap (no text)
     if (state === 'idle' && tMs - this.lastHintAt > 2600) {
       this.lastHintAt = tMs;
-      this.waves.push({ r: kernelR * 1.1, v: maxR / 2.6, maxR: maxR * 0.5 });
+      this.waves.push({ r: kr * 1.05, v: maxR / 2.6, maxR: maxR * 0.45, strong: false });
     }
 
     // kernel or popcorn at center
@@ -299,20 +309,23 @@ export class Scene {
       }
       const e = 1 - Math.pow(1 - this.popcornScale, 3); // ease-out
       const scale = e * (1 + 0.12 * Math.sin(tMs / 260)); // gentle breathing
+      const R = Math.min(kr * 2.2, (Math.min(this.bw, this.bh) * 0.42) / 2); // cap cluster at ~42% of shortest side
       g.save();
       g.translate(cx, cy);
       g.rotate(this.popcornRot);
-      g.scale(scale, scale);
-      const R = kernelR * 2.1;
-      let shade = 0;
+      g.scale(scale * R, scale * R * 0.85); // squash — popcorn sits in the pan
       for (const poly of this.popcorn) {
-        g.fillStyle = p.popcorn[shade % p.popcorn.length];
-        shade++;
+        // light from the top: higher puffs get lighter shades (palette arrays are light→dark)
+        const shadeIdx = Math.max(
+          0,
+          Math.min(p.popcorn.length - 1, Math.round(((0.5 - poly.cy * 0.5) * 0.5 + 0.25) * (p.popcorn.length - 1))),
+        );
+        g.fillStyle = p.popcorn[shadeIdx];
         g.strokeStyle = p.popcornDark;
-        g.lineWidth = 1;
+        g.lineWidth = 0.06;
         g.beginPath();
-        g.moveTo(poly.pts[0][0] * R, poly.pts[0][1] * R);
-        for (let k = 1; k < poly.pts.length; k++) g.lineTo(poly.pts[k][0] * R, poly.pts[k][1] * R);
+        g.moveTo(poly.pts[0][0], poly.pts[0][1]);
+        for (let k = 1; k < poly.pts.length; k++) g.lineTo(poly.pts[k][0], poly.pts[k][1]);
         g.closePath();
         g.fill();
         g.stroke();
@@ -320,27 +333,27 @@ export class Scene {
       g.restore();
     } else {
       // kernel
-      const bob = state === 'idle' ? Math.sin(tMs / 480) * kernelR * 0.04 : 0;
+      const bob = state === 'idle' ? Math.sin(tMs / 480) * kr * 0.04 : 0;
       const tremble = state === 'listening' ? (Math.random() - 0.5) * 1.4 : 0;
       const ky = cy + bob + tremble;
       g.save();
       g.translate(cx + tremble, ky);
       g.fillStyle = p.kernel;
       g.strokeStyle = p.kernelDark;
-      g.lineWidth = 1.4;
+      g.lineWidth = Math.max(1, kr * 0.07);
       g.beginPath();
-      g.ellipse(0, 0, kernelR, kernelR * 0.82, 0, 0, Math.PI * 2);
+      g.ellipse(0, 0, kr, kr * 0.82, 0, 0, Math.PI * 2);
       g.fill();
       g.stroke();
       g.fillStyle = p.kernelLight;
       g.beginPath();
-      g.ellipse(-kernelR * 0.3, -kernelR * 0.32, kernelR * 0.34, kernelR * 0.24, -0.5, 0, Math.PI * 2);
+      g.ellipse(-kr * 0.3, -kr * 0.32, kr * 0.34, kr * 0.24, -0.5, 0, Math.PI * 2);
       g.fill();
       g.strokeStyle = p.kernelDark;
       g.lineWidth = 0.8;
       g.beginPath();
-      g.moveTo(kernelR * 0.1, -kernelR * 0.1);
-      g.quadraticCurveTo(kernelR * 0.28, 0, kernelR * 0.12, kernelR * 0.28);
+      g.moveTo(kr * 0.1, -kr * 0.1);
+      g.quadraticCurveTo(kr * 0.28, 0, kr * 0.12, kr * 0.28);
       g.stroke();
       g.restore();
 
@@ -350,7 +363,7 @@ export class Scene {
         g.lineWidth = 2;
         g.globalAlpha = 0.9;
         g.beginPath();
-        g.arc(cx, cy, kernelR + 7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, this.silenceProgress) * Math.PI * 2);
+        g.arc(cx, cy, kr + 6, -Math.PI / 2, -Math.PI / 2 + Math.min(1, this.silenceProgress) * Math.PI * 2);
         g.stroke();
         g.globalAlpha = 1;
       }
@@ -385,6 +398,4 @@ export class Scene {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.buf, 0, 0, this.canvas.width, this.canvas.height);
   }
-
-  private _lastT = 0;
 }

@@ -15,6 +15,7 @@ export class Waveform {
   private path!: d3.Selection<SVGPathElement, unknown, null, undefined>;
   private area!: d3.Selection<SVGPathElement, unknown, null, undefined>;
   private ticks!: d3.Selection<SVGGElement, unknown, null, undefined>;
+  private base!: d3.Selection<SVGLineElement, unknown, null, undefined>;
   private w = 0;
   private h = 0;
 
@@ -23,6 +24,12 @@ export class Waveform {
     this.area = d3.select(this.svg).append('path').attr('fill', 'var(--accent)').attr('fill-opacity', 0.16).attr('stroke', 'none');
     this.path = d3.select(this.svg).append('path').attr('fill', 'none').attr('stroke', 'var(--accent)').attr('stroke-width', 1.5).attr('shape-rendering', 'crispEdges');
     this.ticks = d3.select(this.svg).append('g').attr('stroke', 'var(--accent)').attr('stroke-width', 2).attr('shape-rendering', 'crispEdges');
+    this.base = d3
+      .select(this.svg)
+      .append('line')
+      .attr('stroke', 'var(--line)')
+      .attr('stroke-width', 1)
+      .attr('shape-rendering', 'crispEdges');
   }
 
   push(peak: number, atMs: number): void {
@@ -51,6 +58,8 @@ export class Waveform {
     const last = this.samples.length ? this.samples[this.samples.length - 1].t : 0;
     const x = d3.scaleLinear().domain([last - WINDOW_MS, last]).range([0, w]);
     const y = d3.scaleLinear().domain([0, 1]).range([h, 1]);
+
+    this.base.attr('x1', 0).attr('x2', w).attr('y1', h - 0.5).attr('y2', h - 0.5);
 
     const line = d3.line<Sample>().x((d) => x(d.t)).y((d) => y(d.v)).curve(d3.curveStepAfter);
     const pts = this.samples.filter((s) => s.t >= last - WINDOW_MS);

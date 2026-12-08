@@ -12,10 +12,10 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 | POP-5 | Pixel renderer: oil, kernel, wave, popcorn, bubbles; light + dark palettes | done | main |
 | POP-6 | d3 waveform strip with pop ticks | done | main |
 | POP-7 | Settings cog + localStorage + theme selector (CSS `[data-theme]` / `prefers-color-scheme`) | done | main |
-| POP-8 | Unit test run green (`npm test` + `npm run typecheck`) | open | tester-unit |
-| POP-9 | Headless e2e: build, serve, demo-mode click-through, victory, screenshots (`npm run e2e`) | open | e2e-runner |
-| POP-10 | Visual/copy review vs defyallchallenges pixel style, minimal copy check | open | reviewer |
-| POP-11 | README + final verify + commits | open | main |
+| POP-8 | Unit test run green (`npm test` + `npm run typecheck`) | done | tester-unit (21/21, tsc clean, no fixes needed) |
+| POP-9 | Headless e2e: build, serve, demo-mode click-through, victory, screenshots (`npm run e2e`) | done | e2e-runner (`[e2e] PASS`, 9 pops, all assertions; fixed chromium discovery + preview host in 98ff2ee) |
+| POP-10 | Visual/copy review vs defyallchallenges pixel style, minimal copy check | done | reviewer (found kernel 4× units bug + popcorn/wave/palette issues; fixed in main commit, re-verified via screenshots) |
+| POP-11 | README + final verify + commits | done | main |
 
 ## Notes
 
