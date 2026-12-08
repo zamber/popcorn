@@ -1,0 +1,26 @@
+# Tickets — popcorn
+
+Fresh web app: tap the kernel → it listens for pops → 3–5 s of silence → chime + popcorn.
+Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
+
+| ID | Ticket | Status | Owner |
+|----|--------|--------|-------|
+| POP-1 | Scaffold repo, stack, git init | done | main |
+| POP-2 | Peak detector core (pure) + unit tests | done | main |
+| POP-3 | Synthetic pop signal + WAV generator (`npm run synth`) | done | main |
+| POP-4 | Audio graph (mic + demo source) + victory chime | done | main |
+| POP-5 | Pixel renderer: oil, kernel, wave, popcorn, bubbles; light + dark palettes | done | main |
+| POP-6 | d3 waveform strip with pop ticks | done | main |
+| POP-7 | Settings cog + localStorage + theme selector (CSS `[data-theme]` / `prefers-color-scheme`) | done | main |
+| POP-8 | Unit test run green (`npm test` + `npm run typecheck`) | open | tester-unit |
+| POP-9 | Headless e2e: build, serve, demo-mode click-through, victory, screenshots (`npm run e2e`) | open | e2e-runner |
+| POP-10 | Visual/copy review vs defyallchallenges pixel style, minimal copy check | open | reviewer |
+| POP-11 | README + final verify + commits | open | main |
+
+## Notes
+
+- Demo mode: `npm run dev` then open `http://localhost:5173/?demo=1` — synthetic pops
+  play through the real AudioContext graph (audible), no mic needed.
+- Real-mic test without corn: `npm run synth` → play `demo-popcorn.wav` near the mic.
+- Settings persisted under localStorage key `pop.settings.v1`
+  (gap 1–8 s, sensitivity 0–100, kernel size 15–35 %, theme auto/light/dark).
