@@ -9,6 +9,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { get } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser } from 'playwright-core';
@@ -34,8 +35,11 @@ function findChromium(): string {
     .sort()
     .reverse();
   for (const s of shells) {
-    const p = join(cache, s, 'chrome-linux/headless_shell');
-    if (existsSync(p)) return p;
+    // old layout (<=1.5x) and new layout (playwright >=1.55) side by side
+    for (const rel of ['chrome-linux/headless_shell', 'chrome-headless-shell-linux64/chrome-headless-shell']) {
+      const p = join(cache, s, rel);
+      if (existsSync(p)) return p;
+    }
   }
   // full chromium builds also work
   const full = readdirSync(cache)
@@ -43,8 +47,10 @@ function findChromium(): string {
     .sort()
     .reverse();
   for (const s of full) {
-    const p = join(cache, s, 'chrome-linux/chrome');
-    if (existsSync(p)) return p;
+    for (const rel of ['chrome-linux/chrome', 'chrome-linux64/chrome']) {
+      const p = join(cache, s, rel);
+      if (existsSync(p)) return p;
+    }
   }
   throw new Error('no cached chromium found in ~/.cache/ms-playwright — run `npx playwright install chromium`');
 }
@@ -62,17 +68,44 @@ async function waitState(page: import('playwright-core').Page, want: string, tim
   return page.evaluate(() => (window as unknown as { __pop: PopState }).__pop);
 }
 
+/** Poll until the preview server answers on 127.0.0.1 (vite binds ::1 only without --host). */
+function waitForServer(url: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const req = get(url, (res) => {
+        res.resume();
+        if (res.statusCode && res.statusCode < 500) resolve();
+        else retry();
+      });
+      req.on('error', retry);
+      req.setTimeout(1000, () => {
+        req.destroy();
+        retry();
+      });
+      function retry(): void {
+        if (Date.now() > deadline) reject(new Error(`server at ${url} not ready within ${timeoutMs}ms`));
+        else setTimeout(attempt, 200);
+      }
+    };
+    attempt();
+  });
+}
+
 async function main(): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
   console.log('[e2e] build');
   execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
 
   console.log('[e2e] serve dist/');
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
     cwd: ROOT,
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1500));
+  server.on('exit', (code) => {
+    if (code !== null && code !== 0 && code !== 143) console.error(`[e2e] preview server exited early: ${code}`);
+  });
+  await waitForServer(`${BASE}/`, 20000);
 
   const executablePath = findChromium();
   console.log('[e2e] chromium:', executablePath);
