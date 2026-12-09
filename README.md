@@ -1,6 +1,7 @@
 # pop
 
-A popcorn timing toy for the browser. Tap the kernel sitting in the oil → a wave
+A popcorn timing toy for the browser. Live: **https://zamber.github.io/popcorn/**
+(demo mode: https://zamber.github.io/popcorn/?demo=1). Tap the kernel sitting in the oil → a wave
 rolls out and the app starts listening → when the pops stop for a few seconds,
 a chime plays and the kernel pops into popcorn. Local only: Web Audio API +
 a plain peak detector, no backend, no tracking.
