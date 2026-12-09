@@ -37,6 +37,12 @@ Dark theme is driven by the CSS selector `[data-theme='dark']` (see
 `src/style.css`), with `prefers-color-scheme: dark` covering `auto`. In dark
 the pan is a night room under a warm lamp.
 
+## Model viewer (design passes)
+
+`?model=kernel|box|oil&az=<deg>&el=<deg>&static=1` renders one model in isolation
+on the oil with the camera at the given azimuth/elevation (drag to orbit when
+`static` is omitted), e.g. `http://localhost:5173/?model=kernel&az=45&el=25&static=1`.
+
 ## Test
 
 ```sh

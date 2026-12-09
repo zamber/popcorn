@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { Theme } from './palette';
+import { makeRng } from '../synth/popSignal';
 
 export type AppState = 'idle' | 'listening' | 'victory';
+export type ModelName = 'kernel' | 'box' | 'oil';
 
 const PIXEL = 4; // render at 1/4 res, CSS upscales → chunky pixels
 const OIL_W = 23;
 const OIL_H = 23;
-const OIL_SEG_X = 52;
-const OIL_SEG_Z = 36;
+const OIL_SEG_X = 64;
+const OIL_SEG_Z = 44;
 const POT_R = 16.5;
 
 interface Ripple {
@@ -19,24 +21,28 @@ interface Ripple {
   alpha: number;
 }
 
-interface Bubble {
+/** a surface froth bubble: a bump in the oil that grows and bursts */
+interface Froth {
   x: number;
   z: number;
   r: number;
   maxR: number;
   life: number;
-  mesh: THREE.Mesh;
+  amp: number;
 }
 
 /**
  * Low-poly 3D renderer, rendered at 1/PIXEL resolution and CSS-upscaled
  * (image-rendering: pixelated) for the defyallchallenges chunky look.
  *
- * Top-down perspective: a distorting oil plane (vertex waves + pop ripples,
- * bubbles as low-poly blobs, drifting specular lights whose intensity follows
- * the delay between pops), a lathe-turned corn kernel that slowly rotates,
- * and on victory a striped popcorn box with puffs, rotating slowly, which
- * stays until the next tap.
+ * Top-down perspective: a distorting oil plane in a pot. Everything on the
+ * surface is vertex displacement — pop ripples, the countdown ring, and
+ * froth bubbles that grow and burst (oil + steam lather on pops). Lights
+ * drift over the oil; their intensity follows the delay between pops.
+ * A lathe-turned kernel slowly rotates; on victory a striped popcorn box
+ * with puffs pops in and stays until the next tap.
+ *
+ * Isolation viewer for design passes: isolate('kernel'|'box'|'oil', az, el).
  */
 export class Scene {
   ok = false;
@@ -47,17 +53,15 @@ export class Scene {
   private oil: THREE.Mesh;
   private oilBase: Float32Array;
   private oilGeo: THREE.PlaneGeometry;
+  private oilMat: THREE.MeshStandardMaterial;
   private kernelGroup: THREE.Group;
   private boxGroup: THREE.Group;
   private puffsGroup: THREE.Group;
-  private arc: THREE.Mesh;
-  private arcProgress = -1;
   private waveRing: THREE.Mesh;
   private hintRing: THREE.Mesh;
   private ripples: Ripple[] = [];
-  private waves: Ripple[] = []; // click wave / hint pulse as oil impulses
-  private bubbles: Bubble[] = [];
-  private bubblePool: THREE.Mesh[] = [];
+  private waves: Ripple[] = [];
+  private froth: Froth[] = [];
   private ambient: THREE.AmbientLight;
   private sun: THREE.DirectionalLight;
   private lamp: THREE.PointLight;
@@ -67,8 +71,6 @@ export class Scene {
   private darkMat: THREE.MeshStandardMaterial;
   private kernelMat: THREE.MeshStandardMaterial;
   private germMat: THREE.MeshStandardMaterial;
-  private bubbleMatBase: THREE.MeshStandardMaterial;
-  private oilMat: THREE.MeshStandardMaterial;
   private tableMat: THREE.MeshStandardMaterial;
   private potMat: THREE.MeshStandardMaterial;
   private theme: Theme;
@@ -77,10 +79,16 @@ export class Scene {
   private flash = 0;
   private excitement = 0;
   private shimmer = 0;
-  private silenceProgress: number | null = null;
+  private countdownProgress: number | null = null;
+  private krWorld = 1.5;
   private boxScale = 0;
   private lastHintAt = 0;
   private _lastT = 0;
+  // isolation viewer
+  private isolated: ModelName | null = null;
+  az = 0.6;
+  el = 0.9;
+  orbitStatic = true;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -143,7 +151,18 @@ export class Scene {
       [0.3, 1.0],
       [0.001, 1.05],
     ];
-    const kernelGeo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12);
+    const kernelGeo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 14);
+    // organic low-poly jitter (keep the base flat)
+    const kRand = makeRng(0xcec ^ 0x5eed);
+    const kpos = kernelGeo.attributes.position;
+    for (let i = 0; i < kpos.count; i++) {
+      const y = kpos.getY(i);
+      if (y > 0.06) {
+        kpos.setX(i, kpos.getX(i) + (kRand() - 0.5) * 0.07);
+        kpos.setZ(i, kpos.getZ(i) + (kRand() - 0.5) * 0.07);
+      }
+    }
+    kernelGeo.computeVertexNormals();
     this.kernelMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.7 });
     const kernelMesh = new THREE.Mesh(kernelGeo, this.kernelMat);
     this.germMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.85 });
@@ -184,35 +203,35 @@ export class Scene {
       rx.position.set(s * 1.04, 1.72, 0);
       this.boxGroup.add(rz, rx);
     }
-    // dark opening
+    // warm interior
     const opening = new THREE.Mesh(new THREE.CircleGeometry(1.0, 4), this.darkMat);
     opening.rotation.x = -Math.PI / 2;
     opening.rotation.z = Math.PI / 4;
     opening.position.y = 1.705;
     this.boxGroup.add(opening);
-    // puffs overflowing
-    for (let i = 0; i < 14; i++) {
-      const g = new THREE.IcosahedronGeometry(0.3 + Math.random() * 0.14, 0);
+    // puffs overflowing — varied sizes, some toasted
+    const pRand = makeRng((Math.random() * 1e9) >>> 0);
+    for (let i = 0; i < 18; i++) {
+      const g = new THREE.IcosahedronGeometry(0.26 + pRand() * 0.22, 0);
       const pos = g.attributes.position;
       for (let k = 0; k < pos.count; k++) {
-        pos.setXYZ(k, pos.getX(k) * (0.8 + Math.random() * 0.5), pos.getY(k) * (0.7 + Math.random() * 0.5), pos.getZ(k) * (0.8 + Math.random() * 0.5));
+        pos.setXYZ(k, pos.getX(k) * (0.8 + pRand() * 0.5), pos.getY(k) * (0.7 + pRand() * 0.5), pos.getZ(k) * (0.8 + pRand() * 0.5));
       }
       g.computeVertexNormals();
       const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 });
       const puff = new THREE.Mesh(g, m);
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.random() * 0.65;
-      puff.position.set(Math.cos(a) * d, 1.75 + Math.random() * 0.45, Math.sin(a) * d);
-      puff.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      const a = pRand() * Math.PI * 2;
+      const d = pRand() * 0.65;
+      puff.position.set(Math.cos(a) * d, 1.75 + pRand() * 0.5, Math.sin(a) * d);
+      puff.rotation.set(pRand() * 3, pRand() * 3, pRand() * 3);
       this.puffsGroup.add(puff);
       puff.userData.mat = m;
     }
-    this.puffsGroup.position.y = 0;
     this.boxGroup.add(this.puffsGroup);
     this.boxGroup.visible = false;
     this.scene.add(this.boxGroup);
 
-    // silence-countdown arc around the kernel (drawn over the oil, not buried in it)
+    // click wave ring + idle hint ring (flat overlays for the wave only)
     const ringMat = () =>
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -221,13 +240,6 @@ export class Scene {
         side: THREE.DoubleSide,
         depthTest: false,
       });
-    this.arc = new THREE.Mesh(new THREE.RingGeometry(1, 1.2, 40), ringMat());
-    this.arc.rotation.x = -Math.PI / 2;
-    this.arc.visible = false;
-    this.arc.renderOrder = 999;
-    this.scene.add(this.arc);
-
-    // click wave ring + idle hint ring
     this.waveRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), ringMat());
     this.waveRing.rotation.x = -Math.PI / 2;
     this.waveRing.visible = false;
@@ -237,18 +249,19 @@ export class Scene {
     this.hintRing.renderOrder = 999;
     this.scene.add(this.hintRing);
 
-    // bubble pool
-    const bubbleGeo = new THREE.IcosahedronGeometry(1, 0);
-    this.bubbleMatBase = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.3, transparent: true, opacity: 0.85 });
-    for (let i = 0; i < 36; i++) {
-      const m = new THREE.Mesh(bubbleGeo, this.bubbleMatBase.clone());
-      m.visible = false;
-      this.scene.add(m);
-      this.bubblePool.push(m);
-    }
-
     this.applyTheme(theme);
     this.resize();
+  }
+
+  /** isolation viewer: show one model at a given camera azimuth/elevation (deg) */
+  isolate(model: ModelName, azDeg: number, elDeg: number, staticOrbit: boolean): void {
+    this.isolated = model;
+    this.az = (azDeg * Math.PI) / 180;
+    this.el = (elDeg * Math.PI) / 180;
+    this.orbitStatic = staticOrbit;
+    this.kernelGroup.visible = model === 'kernel';
+    this.boxGroup.visible = model === 'box';
+    if (model === 'box') this.boxScale = 1;
   }
 
   applyTheme(t: Theme): void {
@@ -264,9 +277,10 @@ export class Scene {
     this.stripeMat.color.set(t.boxStripe);
     this.darkMat.color.set(t.boxInside);
     for (const p of this.puffsGroup.children) {
-      (p.userData.mat as THREE.MeshStandardMaterial).color.set(t.popcorn[(Math.random() * t.popcorn.length) | 0]);
+      const r = Math.random();
+      const m = p.userData.mat as THREE.MeshStandardMaterial;
+      m.color.set(r < 0.22 ? t.popcornDark : t.popcorn[(Math.random() * t.popcorn.length) | 0]);
     }
-    this.bubbleMatBase.color.set(t.sheen);
     this.ambient.color.set(t.ambient);
     this.ambient.intensity = t.ambientIntensity;
     this.sun.color.set(t.sun);
@@ -274,7 +288,6 @@ export class Scene {
     this.lamp.color.set(t.lamp);
     this.lamp.intensity = t.lampIntensity;
     for (const l of this.shimmerLights) l.color.set(t.sheen);
-    (this.arc.material as THREE.MeshBasicMaterial).color.set(t.accent);
     (this.waveRing.material as THREE.MeshBasicMaterial).color.set(t.accent);
     (this.hintRing.material as THREE.MeshBasicMaterial).color.set(t.wave);
   }
@@ -285,37 +298,78 @@ export class Scene {
     this.renderer.setSize(Math.max(160, Math.floor(w / PIXEL)), Math.max(120, Math.floor(h / PIXEL)), false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    // visible world height at the oil plane ≈ 2 * dist * tan(fov/2)
     const dist = this.camBase.length();
     const visibleH = 2 * dist * Math.tan((this.camera.fov * Math.PI) / 360);
     this.worldPerPx = visibleH / h;
   }
 
+  /**
+   * Oil surface height — everything on the surface lives here:
+   * ambient waves, pop ripples, the click wave, the countdown ring,
+   * froth bumps, and the meniscus at the pot wall.
+   */
   private oilY(x: number, z: number, t: number): number {
     const s = 0.2 + 1.1 * this.shimmer;
-    let y = 0.16 * s * Math.sin(x * 0.55 + t * 1.2) * Math.sin(z * 0.42 + t * 0.8);
-    y += 0.08 * s * Math.sin(x * 1.3 - t * 0.7 + z * 0.9);
+    let y = 0.12 * s * Math.sin(x * 0.55 + t * 1.2) * Math.sin(z * 0.42 + t * 0.8);
+    y += 0.06 * s * Math.sin(x * 1.3 - t * 0.7 + z * 0.9);
     for (const r of this.ripples) {
-      const d = Math.hypot(x - r.x, z - r.z);
+      const dx = x - r.x;
+      const dz = z - r.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
       const k = d - r.r;
       y += r.amp * r.alpha * Math.exp(-(k * k) / 0.5) * Math.cos(k * 4);
     }
     for (const w of this.waves) {
-      const d = Math.hypot(x - w.x, z - w.z);
+      const dx = x - w.x;
+      const dz = z - w.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
       const k = d - w.r;
       y += w.amp * w.alpha * Math.exp(-(k * k) / 0.7) * Math.cos(k * 3);
+    }
+    // countdown ring: a ridge in the oil closing in on the kernel as the silence grows
+    if (this.countdownProgress !== null && this.krWorld > 0) {
+      const p = this.countdownProgress;
+      const ringR = (2.4 - 1.25 * p) * this.krWorld;
+      const dx = x;
+      const dz = z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      const k = d - ringR;
+      y += 0.5 * (0.6 + 0.4 * Math.sin(t * 5)) * Math.exp(-(k * k) / 0.08);
+    }
+    // froth: surface bumps that grow and burst
+    for (const b of this.froth) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const d2 = dx * dx + dz * dz;
+      const lim = b.r * 3;
+      if (d2 < lim * lim) {
+        y += b.amp * b.r * Math.min(1, b.life * 2) * Math.exp(-d2 / (2 * b.r * b.r));
+      }
+    }
+    // meniscus where oil meets the pot wall
+    const dc = Math.sqrt(x * x + z * z);
+    if (dc > POT_R - 2.5) {
+      const u = Math.min(1, (dc - (POT_R - 2.5)) / 2.5);
+      y += 0.18 * u * u;
     }
     return y;
   }
 
-  private spawnBubble(): void {
-    const mesh = this.bubblePool.find((m) => !m.visible);
-    if (!mesh) return;
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.sqrt(Math.random()) * 14;
-    const r = 0.08 + Math.random() * 0.12;
-    mesh.visible = true;
-    this.bubbles.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r, maxR: r * (2.2 + Math.random() * 1.5), life: 1, mesh });
+  private spawnFroth(x: number, z: number, n: number, big: boolean): void {
+    for (let i = 0; i < n; i++) {
+      if (this.froth.length > 170) return;
+      const a = Math.random() * Math.PI * 2;
+      const d = big ? Math.sqrt(Math.random()) * 1.2 : Math.sqrt(Math.random()) * 14;
+      const r = big ? 0.1 + Math.random() * 0.22 : 0.08 + Math.random() * 0.12;
+      this.froth.push({
+        x: x + Math.cos(a) * d,
+        z: z + Math.sin(a) * d,
+        r,
+        maxR: r * (big ? 2.6 + Math.random() * 1.6 : 2.2 + Math.random() * 1.5),
+        life: 1,
+        amp: big ? 1.5 : 1.0,
+      });
+    }
   }
 
   /** kernelR in CSS pixels */
@@ -333,9 +387,10 @@ export class Scene {
     this.shimmer = Math.min(1, this.shimmer + 0.45);
     const a = Math.random() * Math.PI * 2;
     const d = Math.sqrt(Math.random()) * 13;
-    this.ripples.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
-    const n = 4 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < n; i++) this.spawnBubble();
+    const px = Math.cos(a) * d;
+    const pz = Math.sin(a) * d;
+    this.ripples.push({ x: px, z: pz, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
+    this.spawnFroth(px, pz, 6 + Math.floor(Math.random() * 4), true); // lather where the pop happened
   }
 
   popBox(): void {
@@ -344,19 +399,18 @@ export class Scene {
     this.flash = 1;
     this.excitement = 1;
     this.shimmer = 1;
-    for (let i = 0; i < 20; i++) this.spawnBubble();
+    this.spawnFroth(0, 0, 20, true);
     this.ripples.push({ x: 0, z: 0, r: 1, v: 7, amp: 0.8, alpha: 1 });
   }
 
   resetKernel(): void {
     this.boxGroup.visible = false;
     this.boxScale = 0;
-    this.silenceProgress = null;
-    this.arc.visible = false;
+    this.countdownProgress = null;
   }
 
   setSilenceProgress(p: number | null): void {
-    this.silenceProgress = p;
+    this.countdownProgress = p;
   }
 
   /** kernelR in CSS pixels */
@@ -366,10 +420,11 @@ export class Scene {
     const t = tMs / 1000;
     const th = this.theme;
     const kr = kernelRCss * this.worldPerPx;
+    this.krWorld = kr;
 
     this.excitement = Math.max(0, this.excitement - dt * 0.25);
     this.shimmer = Math.max(0, this.shimmer - dt * 0.22);
-    if (Math.random() < dt * (2 + this.excitement * 26)) this.spawnBubble();
+    if (Math.random() < dt * (2 + this.excitement * 22)) this.spawnFroth(0, 0, 1, false);
 
     // oil vertex distortion
     const pos = this.oilGeo.attributes.position;
@@ -395,19 +450,34 @@ export class Scene {
       if (w.alpha <= 0 || w.r > 30) this.waves.splice(i, 1);
     }
 
-    // bubbles grow and pop
-    for (let i = this.bubbles.length - 1; i >= 0; i--) {
-      const b = this.bubbles[i];
+    // froth grows and bursts
+    for (let i = this.froth.length - 1; i >= 0; i--) {
+      const b = this.froth[i];
       b.r = Math.min(b.maxR, b.r + dt * 0.55);
-      b.life -= dt * 0.45;
-      if (b.life <= 0) {
-        b.mesh.visible = false;
-        this.bubbles.splice(i, 1);
-        continue;
+      b.life -= dt * (b.amp > 1.2 ? 0.8 : 0.4);
+      if (b.life <= 0) this.froth.splice(i, 1);
+    }
+
+    if (this.isolated) {
+      // isolation viewer: static oil, just the model + orbiting camera
+      this.kernelGroup.rotation.y += dt * 0.5;
+      this.kernelGroup.position.set(0, this.oilY(0, 0, t) + kr * 0.68, 0);
+      this.kernelGroup.scale.set(kr * 0.62, kr * 1.4, kr * 0.62);
+      if (this.isolated === 'box') {
+        const s = kr * 0.85;
+        this.boxGroup.scale.set(s, s, s);
+        this.boxGroup.position.y = this.oilY(0, 0, t) + 0.05;
+        this.boxGroup.rotation.y += dt * 0.35;
+        this.puffsGroup.rotation.y += dt * 0.5;
       }
-      b.mesh.position.set(b.x, this.oilY(b.x, b.z, t) + b.r * 0.15, b.z);
-      b.mesh.scale.set(b.r, b.r * 0.6, b.r);
-      (b.mesh.material as THREE.MeshStandardMaterial).opacity = 0.3 + 0.25 * Math.min(1, b.life);
+      if (!this.orbitStatic) this.az += dt * 0.25;
+      const d = 8.5;
+      const ce = Math.cos(this.el);
+      this.camera.position.set(Math.sin(this.az) * ce * d, Math.sin(this.el) * d + 0.8, Math.cos(this.az) * ce * d);
+      this.camera.lookAt(0, 0.8, 0);
+      this.renderer.render(this.scene, this.camera);
+      this.ok = true;
+      return;
     }
 
     // kernel: upright oblong (taller than wide), slow rotation + idle bob, trembles while listening
@@ -416,7 +486,7 @@ export class Scene {
     const bob = state === 'idle' ? Math.sin(t * 2.1) * 0.06 : 0;
     const tremble = state === 'listening' ? (Math.random() - 0.5) * 0.03 : 0;
     this.kernelGroup.position.set(tremble, this.oilY(0, 0, t) + kr * 0.68 + bob, tremble);
-    this.kernelGroup.scale.set(kr * 0.62, kr * 1.4, kr * 0.62); // oblong upright: taller than wide
+    this.kernelGroup.scale.set(kr * 0.62, kr * 1.4, kr * 0.62);
     this.kernelGroup.rotation.z = tremble;
 
     // victory box pops in and slowly rotates; stays until next tap
@@ -429,22 +499,6 @@ export class Scene {
       this.boxGroup.position.y = this.oilY(0, 0, t) + 0.05;
       this.boxGroup.rotation.y += dt * 0.35;
       this.puffsGroup.rotation.y += dt * 0.5; // same direction as the box
-    }
-
-    // silence countdown arc around the kernel
-    if (state === 'listening' && this.silenceProgress !== null) {
-      const p = Math.min(1, this.silenceProgress);
-      if (Math.abs(p - this.arcProgress) > 0.02) {
-        this.arcProgress = p;
-        this.arc.geometry.dispose();
-        this.arc.geometry = new THREE.RingGeometry(1, 1.18, 48, 1, -Math.PI / 2, Math.max(0.001, p * Math.PI * 2));
-      }
-      this.arc.visible = true;
-      this.arc.position.set(0, this.oilY(0, 0, t) + 0.15, 0);
-      this.arc.scale.setScalar(kr * 1.18 + 0.25);
-    } else {
-      this.arc.visible = false;
-      this.arcProgress = -1;
     }
 
     // click wave ring mesh
@@ -476,8 +530,6 @@ export class Scene {
       l.position.set(Math.sin(t * (0.31 + i * 0.13) + i * 2.1) * 8 * wob, 5, Math.cos(t * (0.23 + i * 0.1) + i) * 6 * wob);
       l.intensity = 0.05 + this.shimmer * 1.6;
     }
-    // no flash on pops — the oil motion carries the feedback instead
-    // lamp: base + victory flash spike
     this.flash = Math.max(0, this.flash - dt * 1.8);
     this.lamp.intensity = th.lampIntensity * (1 + this.shimmer * 0.6 + this.flash * 3);
     this.shake = Math.max(0, this.shake - dt * 0.5);

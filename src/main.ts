@@ -18,6 +18,14 @@ applyTheme(settings.theme);
 
 let theme: ResolvedTheme = resolveTheme(settings.theme);
 const scene = new Scene(canvas, themeFor(theme));
+
+// isolation viewer for design passes: ?model=kernel|box|oil&az=30&el=55&static=1
+const params = new URLSearchParams(location.search);
+const modelParam = params.get('model');
+const isolated = modelParam === 'kernel' || modelParam === 'box' || modelParam === 'oil' ? modelParam : null;
+if (isolated) {
+  scene.isolate(isolated, Number(params.get('az') ?? 30), Number(params.get('el') ?? 55), params.has('static'));
+}
 const waveform = new Waveform(waveSvg);
 const audio = new PopAudio();
 
@@ -54,6 +62,7 @@ mediaQuery.addEventListener('change', () => {
 });
 
 async function startSession(): Promise<void> {
+  if (isolated) return; // isolation viewer: no sessions
   if (state === 'listening') return; // already recording; tap again only after victory
   const demo = new URLSearchParams(location.search).has('demo');
   try {
@@ -87,7 +96,25 @@ function victory(): void {
   if (audio.ctx) playChime(audio.ctx);
 }
 
-canvas.addEventListener('pointerdown', () => void startSession());
+canvas.addEventListener('pointerdown', (e) => {
+  if (isolated) {
+    dragAz = e.clientX;
+    dragging = true;
+    return;
+  }
+  void startSession();
+});
+// drag to orbit in isolation mode
+let dragging = false;
+let dragAz = 0;
+window.addEventListener('pointermove', (e) => {
+  if (isolated && dragging) {
+    scene.az += (e.clientX - dragAz) * 0.01;
+    dragAz = e.clientX;
+    scene.orbitStatic = true;
+  }
+});
+window.addEventListener('pointerup', () => (dragging = false));
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
