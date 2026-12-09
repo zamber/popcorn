@@ -62,14 +62,10 @@ export class Waveform {
     this.base.attr('x1', 0).attr('x2', w).attr('y1', h - 0.5).attr('y2', h - 0.5);
 
     const line = d3.line<Sample>().x((d) => x(d.t)).y((d) => y(d.v)).curve(d3.curveStepAfter);
+    const area = d3.area<Sample>().x((d) => x(d.t)).y1((d) => y(d.v)).y0(h).curve(d3.curveStepAfter);
     const pts = this.samples.filter((s) => s.t >= last - WINDOW_MS);
     this.path.attr('d', pts.length ? line(pts) : null);
-    this.area.attr(
-      'd',
-      pts.length
-        ? `${line(pts)} L ${x(last)} ${h} L ${x(last - WINDOW_MS)} ${h} Z`
-        : null,
-    );
+    this.area.attr('d', pts.length ? area(pts) : null);
 
     const visible = this.popTimes.filter((t) => t >= last - WINDOW_MS);
     const sel = this.ticks.selectAll<SVGLineElement, number>('line').data(visible);

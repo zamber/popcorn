@@ -71,7 +71,6 @@ export class Scene {
   private oilMat: THREE.MeshStandardMaterial;
   private tableMat: THREE.MeshStandardMaterial;
   private potMat: THREE.MeshStandardMaterial;
-  private oilFlash = 0;
   private theme: Theme;
   private worldPerPx = 0.02;
   private shake = 0;
@@ -93,7 +92,7 @@ export class Scene {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0x0a0910, 26, 80);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    this.camBase.set(0, 15.5, 5.2); // mostly top-down, slight tilt so the box height reads
+    this.camBase.set(0, 14.5, 6.2); // mostly top-down, slight tilt so the box height reads
     this.camera.position.copy(this.camBase);
     this.camera.lookAt(0, 0, 0);
 
@@ -132,27 +131,26 @@ export class Scene {
     this.oil = new THREE.Mesh(this.oilGeo, this.oilMat);
     this.scene.add(this.oil);
 
-    // kernel: lathe-turned corn kernel (cork shape: plump base, tapered crown) + germ spot
+    // kernel: upright oblong kernel — flat white base (cob side), rounded tip (crown)
     this.kernelGroup = new THREE.Group();
     const profile: [number, number][] = [
       [0.001, 0.0],
-      [0.75, 0.02],
-      [0.98, 0.18],
-      [1.0, 0.42],
-      [0.86, 0.66],
-      [0.57, 0.85],
-      [0.18, 0.98],
-      [0.001, 1.06],
+      [0.78, 0.02],
+      [0.98, 0.2],
+      [1.0, 0.45],
+      [0.88, 0.7],
+      [0.6, 0.9],
+      [0.3, 1.0],
+      [0.001, 1.05],
     ];
     const kernelGeo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12);
     this.kernelMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.7 });
     const kernelMesh = new THREE.Mesh(kernelGeo, this.kernelMat);
-    kernelMesh.rotation.x = 1.25; // tip the kernel over — flat side + germ face up toward the camera
-    this.germMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.8 });
-    const germ = new THREE.Mesh(new THREE.SphereGeometry(0.26, 7, 5), this.germMat);
-    germ.scale.set(1.1, 0.35, 0.75);
-    germ.position.set(0.28, 0.78, -0.1);
-    this.kernelGroup.add(kernelMesh, germ);
+    this.germMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.85 });
+    const base = new THREE.Mesh(new THREE.SphereGeometry(1.0, 9, 5), this.germMat);
+    base.scale.set(1, 0.14, 1);
+    base.position.y = 0.04;
+    this.kernelGroup.add(kernelMesh, base);
     this.scene.add(this.kernelGroup);
 
     // popcorn box (hidden until victory)
@@ -261,10 +259,10 @@ export class Scene {
     this.tableMat.color.set(t.table);
     this.potMat.color.set(t.pot);
     this.kernelMat.color.set(t.kernel);
-    this.germMat.color.set(t.kernelLight);
+    this.germMat.color.set(t.kernelPale);
     this.paperMat.color.set(t.boxPaper);
     this.stripeMat.color.set(t.boxStripe);
-    this.darkMat.color.set(t.bg);
+    this.darkMat.color.set(t.boxInside);
     for (const p of this.puffsGroup.children) {
       (p.userData.mat as THREE.MeshStandardMaterial).color.set(t.popcorn[(Math.random() * t.popcorn.length) | 0]);
     }
@@ -294,9 +292,9 @@ export class Scene {
   }
 
   private oilY(x: number, z: number, t: number): number {
-    const s = 0.3 + 0.7 * this.shimmer;
-    let y = 0.1 * s * Math.sin(x * 0.55 + t * 1.2) * Math.sin(z * 0.42 + t * 0.8);
-    y += 0.05 * s * Math.sin(x * 1.3 - t * 0.7 + z * 0.9);
+    const s = 0.2 + 1.1 * this.shimmer;
+    let y = 0.16 * s * Math.sin(x * 0.55 + t * 1.2) * Math.sin(z * 0.42 + t * 0.8);
+    y += 0.08 * s * Math.sin(x * 1.3 - t * 0.7 + z * 0.9);
     for (const r of this.ripples) {
       const d = Math.hypot(x - r.x, z - r.z);
       const k = d - r.r;
@@ -317,13 +315,13 @@ export class Scene {
     const d = Math.sqrt(Math.random()) * 14;
     const r = 0.08 + Math.random() * 0.12;
     mesh.visible = true;
-    this.bubbles.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r, maxR: r * (1.6 + Math.random()), life: 1, mesh });
+    this.bubbles.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r, maxR: r * (2.2 + Math.random() * 1.5), life: 1, mesh });
   }
 
   /** kernelR in CSS pixels */
   startWave(kernelRCss: number): void {
     const kr = kernelRCss * this.worldPerPx;
-    this.waves.push({ x: 0, z: 0, r: kr * 1.05, v: 6.5, amp: 0.55, alpha: 1 });
+    this.waves.push({ x: 0, z: 0, r: kr * 1.05, v: 6.5, amp: 0.85, alpha: 1 });
     this.waveRing.visible = true;
     this.waveRing.scale.setScalar(kr * 1.05);
     (this.waveRing.material as THREE.MeshBasicMaterial).opacity = 0.9;
@@ -333,11 +331,10 @@ export class Scene {
     this.shake = Math.min(this.shake + 0.06, 0.16);
     this.excitement = Math.min(this.excitement + 0.25, 1);
     this.shimmer = Math.min(1, this.shimmer + 0.45);
-    this.oilFlash = Math.min(0.7, this.oilFlash + 0.5);
     const a = Math.random() * Math.PI * 2;
     const d = Math.sqrt(Math.random()) * 13;
-    this.ripples.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.3, v: 4.5, amp: 0.5, alpha: 0.9 });
-    const n = 2 + Math.floor(Math.random() * 3);
+    this.ripples.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
+    const n = 4 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) this.spawnBubble();
   }
 
@@ -401,7 +398,7 @@ export class Scene {
     // bubbles grow and pop
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i];
-      b.r = Math.min(b.maxR, b.r + dt * 0.4);
+      b.r = Math.min(b.maxR, b.r + dt * 0.55);
       b.life -= dt * 0.45;
       if (b.life <= 0) {
         b.mesh.visible = false;
@@ -413,13 +410,13 @@ export class Scene {
       (b.mesh.material as THREE.MeshStandardMaterial).opacity = 0.3 + 0.25 * Math.min(1, b.life);
     }
 
-    // kernel: slow rotation + idle bob, trembles while listening
+    // kernel: upright oblong (taller than wide), slow rotation + idle bob, trembles while listening
     this.kernelGroup.visible = state !== 'victory';
     this.kernelGroup.rotation.y += dt * 0.5;
     const bob = state === 'idle' ? Math.sin(t * 2.1) * 0.06 : 0;
     const tremble = state === 'listening' ? (Math.random() - 0.5) * 0.03 : 0;
-    this.kernelGroup.position.set(tremble, this.oilY(0, 0, t) + kr * 0.52 + bob, tremble);
-    this.kernelGroup.scale.set(kr, kr * 0.98, kr * 0.88); // one flat side, like a real kernel on the cob
+    this.kernelGroup.position.set(tremble, this.oilY(0, 0, t) + kr * 0.68 + bob, tremble);
+    this.kernelGroup.scale.set(kr * 0.62, kr * 1.4, kr * 0.62); // oblong upright: taller than wide
     this.kernelGroup.rotation.z = tremble;
 
     // victory box pops in and slowly rotates; stays until next tap
@@ -431,7 +428,7 @@ export class Scene {
       this.boxGroup.scale.set(s, s, s);
       this.boxGroup.position.y = this.oilY(0, 0, t) + 0.05;
       this.boxGroup.rotation.y += dt * 0.35;
-      this.puffsGroup.rotation.y -= dt * 0.5;
+      this.puffsGroup.rotation.y += dt * 0.5; // same direction as the box
     }
 
     // silence countdown arc around the kernel
@@ -479,10 +476,7 @@ export class Scene {
       l.position.set(Math.sin(t * (0.31 + i * 0.13) + i * 2.1) * 8 * wob, 5, Math.cos(t * (0.23 + i * 0.1) + i) * 6 * wob);
       l.intensity = 0.05 + this.shimmer * 1.6;
     }
-    // oil emissive flash on pops, decaying with the delay between pops
-    this.oilFlash = Math.max(0, this.oilFlash - dt * 1.6);
-    this.oilMat.emissive.set(th.sheen);
-    this.oilMat.emissiveIntensity = this.oilFlash * (0.4 + this.shimmer * 0.6);
+    // no flash on pops — the oil motion carries the feedback instead
     // lamp: base + victory flash spike
     this.flash = Math.max(0, this.flash - dt * 1.8);
     this.lamp.intensity = th.lampIntensity * (1 + this.shimmer * 0.6 + this.flash * 3);

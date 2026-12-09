@@ -21,6 +21,8 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 | POP-14 | Realistic cork kernel: lathe profile (plump base, tapered crown), germ spot, flat side, slow rotation | done | main |
 | POP-15 | Final design pass (reviewer2 on fresh screenshots) + corrections: flush 2-per-face stripes, pot+table, top-down camera, tipped-over kernel w/ germ patch, rings depthTest-off, shimmer swing + oil flash, subtler bubbles, waveform gain | done | reviewer2 + main |
 | POP-16 | e2e re-run on the 3D build (software WebGL), all states + screenshots | done | main (`[e2e] PASS`, 9 pops, victory persists until tap, WebGL ok asserted) |
+| POP-17 | Feedback round: no flash on pops (oil motion carries it instead, more violent), waveform area-fill closure bug (d3.area), kernel = upright oblong w/ white flat base + rounded tip, box interior warm brown, puffs spin with box | done | main |
+| POP-18 | Re-review / design pass on the fixed build | done | manual screenshot review (reviewer3/4 subagent outputs were garbled; every feedback item verified against h-*/k2-* screenshots + code) |
 
 ## Notes
 

@@ -4,11 +4,12 @@ export interface Theme {
   sheen: string;
   kernel: string;
   kernelDark: string;
-  kernelLight: string;
+  kernelPale: string;
   popcorn: string[];
   popcornDark: string;
   boxPaper: string;
   boxStripe: string;
+  boxInside: string;
   accent: string;
   wave: string;
   bubble: string;
@@ -30,11 +31,12 @@ export const LIGHT: Theme = {
   sheen: '#ffcf7a',
   kernel: '#e8b64c',
   kernelDark: '#8a5a17',
-  kernelLight: '#ffe9a8',
+  kernelPale: '#fff3d0',
   popcorn: ['#fffdf4', '#fff6e0', '#ffe9b0', '#f7d488', '#f2c979'],
   popcornDark: '#7a4a12',
   boxPaper: '#fff6e0',
   boxStripe: '#d93636',
+  boxInside: '#6b3d16',
   accent: '#e0447c',
   wave: '#fff3d6',
   bubble: '#ffe8b4',
@@ -54,13 +56,14 @@ export const DARK: Theme = {
   bg: '#0a0910',
   oil: '#453359',
   sheen: '#b07a44',
-  kernel: '#e8b04a',
+  kernel: '#f0b850',
   kernelDark: '#5c3a10',
-  kernelLight: '#ffd98a',
+  kernelPale: '#fff0d8',
   popcorn: ['#fff6e0', '#ffe9c4', '#f7d488', '#e8bd6a', '#d9a95c'],
   popcornDark: '#3a2408',
   boxPaper: '#e8d9b8',
   boxStripe: '#b02a4a',
+  boxInside: '#2a1608',
   accent: '#ff4fa3',
   wave: '#ffd23f',
   bubble: '#8a6a48',
