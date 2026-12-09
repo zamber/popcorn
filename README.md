@@ -13,7 +13,8 @@ npm run dev        # http://localhost:5173
 ```
 
 Tap (or click / Space) the kernel. It listens through your mic; when the gap
-between pops exceeds the configured silence, the batch ends: chime + popcorn.
+between pops exceeds the configured silence, the batch ends: chime + a popcorn
+box pops in and stays until you tap again (the tap starts the next round).
 
 ### No corn at hand?
 
@@ -53,7 +54,7 @@ npm run e2e        # build + headless Chromium click-through in ?demo=1:
 ```
 mic / demo synth ──► AudioContext ──► AnalyserNode ──► rAF loop ──► PopDetector (pure peak detection)
                                                           │                │
-                                              canvas pixel renderer ◄────┴── pops, victory, silence arc
+                                              three.js low-poly renderer ◄──┴── pops, victory box, silence arc
                                               d3 waveform strip ◄─────────┘
 ```
 
@@ -62,9 +63,12 @@ mic / demo synth ──► AudioContext ──► AnalyserNode ──► rAF loo
   synthetic signal with known pop times.
 - `src/synth/popSignal.ts` — deterministic synthetic pop signal, shared by the
   demo mode, the WAV generator, and the tests.
-- `src/render/scene.ts` — fullscreen low-res canvas (÷4, `image-rendering:
-  pixelated`) for the defyallchallenges-style chunky look: oil with sheen +
-  dither + bubbles, kernel, expanding wave, low-poly popcorn on victory.
+- `src/render/scene3.ts` — three.js low-poly scene rendered at 1/4 resolution
+  and CSS-upscaled (`image-rendering: pixelated`) for the defyallchallenges
+  chunky look: a distorting oil plane in a pot (vertex waves, pop ripples,
+  bubble blobs, drifting specular lights whose intensity follows the delay
+  between pops), a lathe-turned corn kernel that slowly rotates, and on
+  victory a striped popcorn box with puffs that stays until the next tap.
 - `src/render/waveform.ts` — d3 strip of recent amplitude with pop ticks.
 - UI copy is intentionally almost zero; the idle pulse ring is the tap hint.
 

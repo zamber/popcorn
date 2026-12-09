@@ -14,11 +14,13 @@
     "e2e": "tsx scripts/e2e.ts"
   },
   "dependencies": {
-    "d3": "^7.9.0"
+    "d3": "^7.9.0",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
     "@types/node": "^22.10.0",
+    "@types/three": "^0.170.0",
     "playwright-core": "^1.49.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

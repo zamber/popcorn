@@ -21,8 +21,8 @@ export class Waveform {
 
   constructor(private svg: SVGSVGElement) {
     this.svg.innerHTML = '';
-    this.area = d3.select(this.svg).append('path').attr('fill', 'var(--accent)').attr('fill-opacity', 0.16).attr('stroke', 'none');
-    this.path = d3.select(this.svg).append('path').attr('fill', 'none').attr('stroke', 'var(--accent)').attr('stroke-width', 1.5).attr('shape-rendering', 'crispEdges');
+    this.area = d3.select(this.svg).append('path').attr('fill', 'var(--accent)').attr('fill-opacity', 0.3).attr('stroke', 'none');
+    this.path = d3.select(this.svg).append('path').attr('fill', 'none').attr('stroke', 'var(--accent)').attr('stroke-width', 2.5).attr('shape-rendering', 'crispEdges');
     this.ticks = d3.select(this.svg).append('g').attr('stroke', 'var(--accent)').attr('stroke-width', 2).attr('shape-rendering', 'crispEdges');
     this.base = d3
       .select(this.svg)

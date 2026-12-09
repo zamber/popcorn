@@ -5,6 +5,7 @@
   --text: #2b2118;
   --accent: #e0447c;
   --line: #d8c8a8;
+  --vignette: rgba(120, 72, 0, 0.14);
 }
 
 /* dark theme — driven by the data-theme selector (and prefers-color-scheme for auto) */
@@ -14,6 +15,7 @@
   --text: #f0e6d2;
   --accent: #ff4fa3;
   --line: #3a2f45;
+  --vignette: rgba(0, 0, 0, 0.62);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,6 +25,7 @@
     --text: #f0e6d2;
     --accent: #ff4fa3;
     --line: #3a2f45;
+    --vignette: rgba(0, 0, 0, 0.62);
   }
 }
 
@@ -51,6 +54,13 @@ body {
   display: block;
   image-rendering: pixelated;
   cursor: pointer;
+}
+
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, var(--vignette) 100%);
 }
 
 #wave {

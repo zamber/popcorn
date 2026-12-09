@@ -2,14 +2,13 @@ import './style.css';
 import { PopDetector, DetectorSettings } from './audio/detector';
 import { PopAudio } from './audio/graph';
 import { playChime, playTick } from './audio/chime';
-import { Scene, AppState } from './render/scene';
+import { Scene, AppState } from './render/scene3';
 import { Waveform } from './render/waveform';
-import { paletteFor } from './render/palette';
+import { themeFor } from './render/palette';
 import { Settings, loadSettings, applyTheme, resolveTheme, thresholdFromSensitivity, ResolvedTheme } from './settings';
 import { SettingsPanel } from './ui/settingsPanel';
 
 const MIN_GAP_MS = 120;
-const VICTORY_LINGER_MS = 3200;
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const waveSvg = document.getElementById('wave') as unknown as SVGSVGElement;
@@ -18,14 +17,12 @@ const settings = loadSettings();
 applyTheme(settings.theme);
 
 let theme: ResolvedTheme = resolveTheme(settings.theme);
-let palette = paletteFor(theme);
-const scene = new Scene(canvas, palette);
+const scene = new Scene(canvas, themeFor(theme));
 const waveform = new Waveform(waveSvg);
 const audio = new PopAudio();
 
 let state: AppState = 'idle';
 let detector: PopDetector | null = null;
-let victoryAt = 0;
 
 function detectorSettings(): DetectorSettings {
   return {
@@ -41,8 +38,7 @@ const panel = new SettingsPanel(settings, {
     const t = resolveTheme(s.theme);
     if (t !== theme) {
       theme = t;
-      palette = paletteFor(theme);
-      scene.setPalette(palette);
+      scene.applyTheme(themeFor(theme));
     }
   },
 });
@@ -53,20 +49,21 @@ mediaQuery.addEventListener('change', () => {
   const t = resolveTheme(settings.theme);
   if (t !== theme) {
     theme = t;
-    palette = paletteFor(theme);
-    scene.setPalette(palette);
+    scene.applyTheme(themeFor(theme));
   }
 });
 
 async function startSession(): Promise<void> {
-  if (state !== 'idle') return;
+  if (state === 'listening') return; // already recording; tap again only after victory
   const demo = new URLSearchParams(location.search).has('demo');
   try {
     await audio.start(demo ? 'demo' : 'mic');
+    audio.setMonitor(true);
     panel.setStatus(audio.kind ?? 'mic');
   } catch {
     // mic unavailable/denied → fall back to the synthetic demo so the app still runs
     await audio.start('demo');
+    audio.setMonitor(true);
     panel.setStatus('demo');
   }
   detector = new PopDetector(detectorSettings(), audio.ctx!.sampleRate);
@@ -83,10 +80,10 @@ function kernelRadius(): number {
 }
 
 function victory(): void {
-  state = 'victory';
-  victoryAt = performance.now() + VICTORY_LINGER_MS;
-  scene.popKernel();
+  state = 'victory'; // stays until the user taps — tap starts the next round
+  scene.popBox();
   scene.setSilenceProgress(null);
+  audio.setMonitor(false); // stop the (demo) recording from playing over the box
   if (audio.ctx) playChime(audio.ctx);
 }
 
@@ -108,7 +105,7 @@ function frame(tMs: number): void {
         const a = Math.abs(chunk.samples[i]);
         if (a > peak) peak = a;
       }
-      waveform.push(peak, chunk.atMs);
+      waveform.push(Math.min(1, peak * 1.8), chunk.atMs);
       const res = detector.push(chunk.samples, chunk.atMs);
       for (const pop of res.pops) {
         scene.popBurst();
@@ -121,12 +118,6 @@ function frame(tMs: number): void {
       if (res.victoryAtMs !== null) victory();
     }
   }
-  if (state === 'victory' && tMs > victoryAt) {
-    state = 'idle';
-    scene.resetKernel();
-    void audio.stop();
-    panel.setStatus('idle');
-  }
   scene.draw(tMs, state, kernelRadius());
   waveform.draw();
   (window as unknown as { __pop: unknown }).__pop = {
@@ -135,6 +126,7 @@ function frame(tMs: number): void {
     source: audio.kind,
     settings: { ...settings },
     theme,
+    scene,
   };
   requestAnimationFrame(frame);
 }

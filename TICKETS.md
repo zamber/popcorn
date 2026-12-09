@@ -16,6 +16,11 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 | POP-9 | Headless e2e: build, serve, demo-mode click-through, victory, screenshots (`npm run e2e`) | done | e2e-runner (`[e2e] PASS`, 9 pops, all assertions; fixed chromium discovery + preview host in 98ff2ee) |
 | POP-10 | Visual/copy review vs defyallchallenges pixel style, minimal copy check | done | reviewer (found kernel 4× units bug + popcorn/wave/palette issues; fixed in main commit, re-verified via screenshots) |
 | POP-11 | README + final verify + commits | done | main |
+| POP-12 | 3D low-poly rewrite (three.js, flat-shaded, 1/4-res pixelated render): distorting oil plane with pop ripples + bubbles + drifting specular lights, rotating kernel/box/puffs | done | main |
+| POP-13 | Bug: demo recording kept playing over the victory box — monitor gain muted on victory | done | main |
+| POP-14 | Realistic cork kernel: lathe profile (plump base, tapered crown), germ spot, flat side, slow rotation | done | main |
+| POP-15 | Final design pass (reviewer2 on fresh screenshots) + corrections: flush 2-per-face stripes, pot+table, top-down camera, tipped-over kernel w/ germ patch, rings depthTest-off, shimmer swing + oil flash, subtler bubbles, waveform gain | done | reviewer2 + main |
+| POP-16 | e2e re-run on the 3D build (software WebGL), all states + screenshots | done | main (`[e2e] PASS`, 9 pops, victory persists until tap, WebGL ok asserted) |
 
 ## Notes
 

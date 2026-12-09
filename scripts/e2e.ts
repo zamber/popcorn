@@ -2,7 +2,8 @@
  * Headless end-to-end run: builds the app, serves dist/, drives it in
  * Chromium with ?demo=1 (synthetic pops through the real audio graph),
  * clicks the kernel, and asserts the state machine reaches 'victory'
- * with the expected pop count. Screenshots land in docs/shots/.
+ * with the expected pop count, that victory persists until the next tap,
+ * and that the tap starts a fresh round. Screenshots land in docs/shots/.
  *
  *   npm run build && npm run e2e
  */
@@ -25,6 +26,7 @@ interface PopState {
   source: string | null;
   settings: Record<string, unknown>;
   theme: string;
+  scene: { ok: boolean };
 }
 
 function findChromium(): string {
@@ -115,6 +117,7 @@ async function main(): Promise<void> {
       '--autoplay-policy=no-user-gesture-required',
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
+      '--enable-unsafe-swiftshader', // software WebGL in headless
     ],
   });
 
@@ -128,6 +131,7 @@ async function main(): Promise<void> {
     let st = await waitState(page, 'idle', 5000);
     assert(st.source === null, 'no source before first tap');
     assert(st.theme === 'dark', 'dark theme resolved from prefers-color-scheme');
+    assert(st.scene?.ok === true, '3D renderer produced frames (WebGL ok)');
     await page.screenshot({ path: join(SHOTS, '01-idle-dark.png') });
 
     await page.mouse.click(450, 350);
@@ -141,8 +145,17 @@ async function main(): Promise<void> {
     console.log(`[e2e] victory after ${st.popCount} pops`);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(SHOTS, '03-victory-dark.png') });
-    st = await waitState(page, 'idle', 8000); // back to idle for the next kernel
-    await page.screenshot({ path: join(SHOTS, '04-idle-again.png') });
+
+    // victory persists until the user taps
+    await page.waitForTimeout(4000);
+    st = await page.evaluate(() => (window as unknown as { __pop: PopState }).__pop);
+    assert(st.state === 'victory', `victory should persist until tap, got ${st.state}`);
+
+    // tap dismisses the box and starts a fresh round
+    await page.mouse.click(450, 350);
+    st = await waitState(page, 'listening', 8000);
+    assert(st.popCount === 0, `new session should reset popCount, got ${st.popCount}`);
+    await page.screenshot({ path: join(SHOTS, '04-restarted.png') });
 
     // --- settings persist across reload ---
     await page.evaluate(() => {
@@ -171,6 +184,9 @@ async function main(): Promise<void> {
     assert(st.popCount >= 5, `light run pops: ${st.popCount}`);
     await page2.waitForTimeout(600);
     await page2.screenshot({ path: join(SHOTS, '07-victory-light.png') });
+    await page2.waitForTimeout(4000);
+    st = await page2.evaluate(() => (window as unknown as { __pop: PopState }).__pop);
+    assert(st.state === 'victory', 'light run: victory persists until tap');
     await ctx2.close();
 
     console.log('[e2e] PASS');

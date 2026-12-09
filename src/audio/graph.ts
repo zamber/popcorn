@@ -15,9 +15,17 @@ export class PopAudio {
   kind: SourceKind | null = null;
   private stream: MediaStream | null = null;
   private nodes: AudioNode[] = [];
+  private outGain: GainNode | null = null;
 
   get ready(): boolean {
     return this.ctx !== null && this.analyser !== null && this.ctx.state === 'running';
+  }
+
+  /** demo audio is audible through this gain; the mic never is (no feedback) */
+  setMonitor(on: boolean): void {
+    if (this.outGain && this.ctx) {
+      this.outGain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05);
+    }
   }
 
   async start(kind: SourceKind): Promise<void> {
@@ -27,6 +35,8 @@ export class PopAudio {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0; // we do our own peak detection
+    this.outGain = ctx.createGain();
+    this.outGain.connect(ctx.destination);
     this.ctx = ctx;
     this.analyser = analyser;
     this.kind = kind;
@@ -47,9 +57,9 @@ export class PopAudio {
       src.buffer = buf;
       src.loop = true;
       src.connect(analyser);
-      analyser.connect(ctx.destination); // audible demo
+      analyser.connect(this.outGain); // audible demo, mutable
       src.start();
-      this.nodes.push(src, analyser);
+      this.nodes.push(src, analyser, this.outGain);
     }
   }
 
