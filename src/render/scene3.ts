@@ -54,6 +54,8 @@ export class Scene {
   private oilBase: Float32Array;
   private oilGeo: THREE.PlaneGeometry;
   private oilMat: THREE.MeshStandardMaterial;
+  private potWall: THREE.Mesh;
+  private potRim: THREE.Mesh;
   private kernelGroup: THREE.Group;
   private boxGroup: THREE.Group;
   private puffsGroup: THREE.Group;
@@ -128,12 +130,12 @@ export class Scene {
     table.position.y = -1.4;
     this.scene.add(table);
     this.potMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
-    const potWall = new THREE.Mesh(new THREE.CylinderGeometry(POT_R, POT_R, 1.6, 48, 1, true), this.potMat);
-    potWall.position.y = -0.2;
-    const potRim = new THREE.Mesh(new THREE.TorusGeometry(POT_R, 0.35, 8, 48), this.potMat);
-    potRim.rotation.x = Math.PI / 2;
-    potRim.position.y = 0.6;
-    this.scene.add(potWall, potRim);
+    this.potWall = new THREE.Mesh(new THREE.CylinderGeometry(POT_R, POT_R, 1.6, 48, 1, true), this.potMat);
+    this.potWall.position.y = -0.2;
+    this.potRim = new THREE.Mesh(new THREE.TorusGeometry(POT_R, 0.35, 8, 48), this.potMat);
+    this.potRim.rotation.x = Math.PI / 2;
+    this.potRim.position.y = 0.6;
+    this.scene.add(this.potWall, this.potRim);
 
     // oil plane
     this.oilGeo = new THREE.PlaneGeometry(OIL_W, OIL_H, OIL_SEG_X, OIL_SEG_Z);
@@ -213,10 +215,10 @@ export class Scene {
     opening.rotation.z = Math.PI / 4;
     opening.position.y = 1.705;
     this.boxGroup.add(opening);
-    // puffs overflowing — varied sizes, some toasted
+    // puffs overflowing in a proper mound — many, varied sizes, some toasted
     const pRand = makeRng((Math.random() * 1e9) >>> 0);
-    for (let i = 0; i < 18; i++) {
-      const g = new THREE.IcosahedronGeometry(0.26 + pRand() * 0.22, 0);
+    for (let i = 0; i < 26; i++) {
+      const g = new THREE.IcosahedronGeometry(0.3 + pRand() * 0.3, 0);
       const pos = g.attributes.position;
       for (let k = 0; k < pos.count; k++) {
         pos.setXYZ(k, pos.getX(k) * (0.8 + pRand() * 0.5), pos.getY(k) * (0.7 + pRand() * 0.5), pos.getZ(k) * (0.8 + pRand() * 0.5));
@@ -225,8 +227,8 @@ export class Scene {
       const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 });
       const puff = new THREE.Mesh(g, m);
       const a = pRand() * Math.PI * 2;
-      const d = pRand() * 0.65;
-      puff.position.set(Math.cos(a) * d, 1.75 + pRand() * 0.5, Math.sin(a) * d);
+      const d = Math.pow(pRand(), 0.7) * 0.85; // denser toward the center
+      puff.position.set(Math.cos(a) * d, 1.72 + (1 - d) * 0.55 + pRand() * 0.35, Math.sin(a) * d);
       puff.rotation.set(pRand() * 3, pRand() * 3, pRand() * 3);
       this.puffsGroup.add(puff);
       puff.userData.mat = m;
@@ -309,6 +311,13 @@ export class Scene {
     // pop effects must spawn inside these so they are always on screen
     this.visHalfH = (visibleH / 2) * 0.8;
     this.visHalfW = (visibleH / 2) * (w / h) * 0.8;
+    // stretch oil + pot so they cover the whole viewport at any aspect ratio
+    const sx = Math.max(1, (this.visHalfW * 2 * 1.3) / OIL_W);
+    const sz = Math.max(1, (this.visHalfH * 2 * 1.3) / OIL_H);
+    this.oil.scale.set(sx, 1, sz);
+    const potScale = Math.max(1, (Math.max(this.visHalfW, this.visHalfH) * 2 * 1.25) / (POT_R * 2));
+    this.potWall.scale.set(potScale, 1, potScale);
+    this.potRim.scale.set(potScale, potScale, 1);
   }
 
   /** live audio peak (0..1) — drives the oil agitation directly */
@@ -360,10 +369,10 @@ export class Scene {
         y += b.amp * b.r * Math.min(1, b.life * 2) * Math.exp(-d2 / (2 * b.r * b.r));
       }
     }
-    // meniscus where oil meets the pot wall
+    // meniscus at the oil edge (local plane coords)
     const dc = Math.sqrt(x * x + z * z);
-    if (dc > POT_R - 2.5) {
-      const u = Math.min(1, (dc - (POT_R - 2.5)) / 2.5);
+    if (dc > 10.6) {
+      const u = Math.min(1, (dc - 10.6) / 0.9);
       y += 0.18 * u * u;
     }
     return y;

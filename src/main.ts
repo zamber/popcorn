@@ -1,7 +1,7 @@
 import './style.css';
 import { PopDetector, DetectorSettings } from './audio/detector';
 import { PopAudio } from './audio/graph';
-import { playChime, playTick } from './audio/chime';
+import { playChime } from './audio/chime';
 import { Scene, AppState } from './render/scene3';
 import { Waveform } from './render/waveform';
 import { themeFor } from './render/palette';
@@ -138,7 +138,7 @@ function frame(tMs: number): void {
       for (const pop of res.pops) {
         scene.popBurst();
         waveform.markPop(pop.atMs);
-        if (audio.ctx) playTick(audio.ctx);
+        // no per-pop sound — the oil + waveform carry the feedback
       }
       if (detector.popCount > 0) {
         scene.setSilenceProgress(Math.min(1, detector.silenceForMs(res.nowMs) / detector.settings.silenceMs));

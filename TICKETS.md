@@ -35,3 +35,4 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
   (gap 1–8 s, sensitivity 0–100, kernel size 15–35 %, theme auto/light/dark).
 | POP-21 | Demo audio: rising/falling white-noise swells in the silence gaps (below pop threshold); oil agitation now driven by live audio level, not just pops | done | main |
 | POP-22 | Pop ripples/froth clamped to the visible viewport ellipse (computed from camera fov/aspect) — feedback always on screen, incl. narrow viewports | done | main |
+| POP-23 | Widescreen: oil plane + pot scaled to cover any aspect (no side arches); box puff mound 18→26 taller/denser; per-pop tick sound removed (victory chime stays) | done | main |
