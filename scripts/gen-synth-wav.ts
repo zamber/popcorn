@@ -6,13 +6,14 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { renderPopSignal, demoSchedule } from '../src/synth/popSignal';
+import { renderPopSignal, demoProgram } from '../src/synth/popSignal';
 import { encodeWav } from '../src/synth/wav';
 
 const SR = 44100;
 const DURATION_MS = 40_000;
 
-const signal = renderPopSignal(SR, DURATION_MS, demoSchedule(DURATION_MS));
+const program = demoProgram(DURATION_MS);
+const signal = renderPopSignal(SR, DURATION_MS, program.pops, 0.012, 0xc0ffee, program.swells);
 const wav = encodeWav(signal, SR);
 const out = fileURLToPath(new URL('../demo-popcorn.wav', import.meta.url));
 writeFileSync(out, wav);

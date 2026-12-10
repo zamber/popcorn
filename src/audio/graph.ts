@@ -1,4 +1,4 @@
-import { renderPopSignal, demoSchedule } from '../synth/popSignal';
+import { renderPopSignal, demoProgram } from '../synth/popSignal';
 
 export type SourceKind = 'mic' | 'demo';
 
@@ -50,7 +50,8 @@ export class PopAudio {
       this.nodes.push(src);
     } else {
       const sr = ctx.sampleRate;
-      const signal = renderPopSignal(sr, DEMO_DURATION_MS, demoSchedule(DEMO_DURATION_MS));
+      const program = demoProgram(DEMO_DURATION_MS);
+      const signal = renderPopSignal(sr, DEMO_DURATION_MS, program.pops, 0.012, 0xc0ffee, program.swells);
       const buf = ctx.createBuffer(1, signal.length, sr);
       buf.copyToChannel(signal, 0);
       const src = ctx.createBufferSource();

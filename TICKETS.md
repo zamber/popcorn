@@ -33,3 +33,5 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 - Real-mic test without corn: `npm run synth` → play `demo-popcorn.wav` near the mic.
 - Settings persisted under localStorage key `pop.settings.v1`
   (gap 1–8 s, sensitivity 0–100, kernel size 15–35 %, theme auto/light/dark).
+| POP-21 | Demo audio: rising/falling white-noise swells in the silence gaps (below pop threshold); oil agitation now driven by live audio level, not just pops | done | main |
+| POP-22 | Pop ripples/froth clamped to the visible viewport ellipse (computed from camera fov/aspect) — feedback always on screen, incl. narrow viewports | done | main |

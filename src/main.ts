@@ -133,6 +133,7 @@ function frame(tMs: number): void {
         if (a > peak) peak = a;
       }
       waveform.push(Math.min(1, peak * 1.8), chunk.atMs);
+      scene.setAudioLevel(peak); // live level drives the oil agitation
       const res = detector.push(chunk.samples, chunk.atMs);
       for (const pop of res.pops) {
         scene.popBurst();

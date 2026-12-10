@@ -81,6 +81,10 @@ export class Scene {
   private shimmer = 0;
   private countdownProgress: number | null = null;
   private krWorld = 1.5;
+  private visHalfW = 8;
+  private visHalfH = 6;
+  private audioLevel = 0;
+  private targetLevel = 0;
   private boxScale = 0;
   private lastHintAt = 0;
   private _lastT = 0;
@@ -301,6 +305,15 @@ export class Scene {
     const dist = this.camBase.length();
     const visibleH = 2 * dist * Math.tan((this.camera.fov * Math.PI) / 360);
     this.worldPerPx = visibleH / h;
+    // visible half-extents in world units at the oil plane (margin included) —
+    // pop effects must spawn inside these so they are always on screen
+    this.visHalfH = (visibleH / 2) * 0.8;
+    this.visHalfW = (visibleH / 2) * (w / h) * 0.8;
+  }
+
+  /** live audio peak (0..1) — drives the oil agitation directly */
+  setAudioLevel(v: number): void {
+    this.targetLevel = Math.min(1, v);
   }
 
   /**
@@ -309,7 +322,8 @@ export class Scene {
    * froth bumps, and the meniscus at the pot wall.
    */
   private oilY(x: number, z: number, t: number): number {
-    const s = 0.2 + 1.1 * this.shimmer;
+    // pops set the shimmer; the live audio level (noise swells) keeps the oil moving too
+    const s = 0.2 + 1.1 * Math.max(this.shimmer, this.audioLevel * 2.2);
     let y = 0.12 * s * Math.sin(x * 0.55 + t * 1.2) * Math.sin(z * 0.42 + t * 0.8);
     y += 0.06 * s * Math.sin(x * 1.3 - t * 0.7 + z * 0.9);
     for (const r of this.ripples) {
@@ -359,11 +373,14 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       if (this.froth.length > 170) return;
       const a = Math.random() * Math.PI * 2;
-      const d = big ? Math.sqrt(Math.random()) * 1.2 : Math.sqrt(Math.random()) * 14;
+      // ambient froth anywhere on the VISIBLE oil; pop lather around the pop point
+      const d = big ? Math.sqrt(Math.random()) * 1.2 : Math.sqrt(Math.random());
+      const bx = big ? x : Math.cos(a) * d * this.visHalfW;
+      const bz = big ? z : Math.sin(a) * d * this.visHalfH;
       const r = big ? 0.1 + Math.random() * 0.22 : 0.08 + Math.random() * 0.12;
       this.froth.push({
-        x: x + Math.cos(a) * d,
-        z: z + Math.sin(a) * d,
+        x: bx + Math.cos(a) * (big ? Math.sqrt(Math.random()) * 1.2 : 0),
+        z: bz + Math.sin(a) * (big ? Math.sqrt(Math.random()) * 1.2 : 0),
         r,
         maxR: r * (big ? 2.6 + Math.random() * 1.6 : 2.2 + Math.random() * 1.5),
         life: 1,
@@ -385,10 +402,11 @@ export class Scene {
     this.shake = Math.min(this.shake + 0.06, 0.16);
     this.excitement = Math.min(this.excitement + 0.25, 1);
     this.shimmer = Math.min(1, this.shimmer + 0.45);
+    // spawn inside the visible viewport so the feedback is always on screen
     const a = Math.random() * Math.PI * 2;
-    const d = Math.sqrt(Math.random()) * 13;
-    const px = Math.cos(a) * d;
-    const pz = Math.sin(a) * d;
+    const d = Math.sqrt(Math.random());
+    const px = Math.cos(a) * d * this.visHalfW;
+    const pz = Math.sin(a) * d * this.visHalfH;
     this.ripples.push({ x: px, z: pz, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
     this.spawnFroth(px, pz, 6 + Math.floor(Math.random() * 4), true); // lather where the pop happened
   }
@@ -424,6 +442,7 @@ export class Scene {
 
     this.excitement = Math.max(0, this.excitement - dt * 0.25);
     this.shimmer = Math.max(0, this.shimmer - dt * 0.22);
+    this.audioLevel += (this.targetLevel - this.audioLevel) * Math.min(1, dt * 8);
     if (Math.random() < dt * (2 + this.excitement * 22)) this.spawnFroth(0, 0, 1, false);
 
     // oil vertex distortion
@@ -528,7 +547,7 @@ export class Scene {
       const l = this.shimmerLights[i];
       const wob = 1 + this.shimmer * 2.5;
       l.position.set(Math.sin(t * (0.31 + i * 0.13) + i * 2.1) * 8 * wob, 5, Math.cos(t * (0.23 + i * 0.1) + i) * 6 * wob);
-      l.intensity = 0.05 + this.shimmer * 1.6;
+      l.intensity = 0.05 + Math.max(this.shimmer, this.audioLevel * 2) * 1.6;
     }
     this.flash = Math.max(0, this.flash - dt * 1.8);
     this.lamp.intensity = th.lampIntensity * (1 + this.shimmer * 0.6 + this.flash * 3);
