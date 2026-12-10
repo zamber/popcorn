@@ -56,6 +56,7 @@ export class Scene {
   private oilMat: THREE.MeshStandardMaterial;
   private potWall: THREE.Mesh;
   private potRim: THREE.Mesh;
+  private potBottom: THREE.Mesh;
   private kernelGroup: THREE.Group;
   private boxGroup: THREE.Group;
   private puffsGroup: THREE.Group;
@@ -143,13 +144,23 @@ export class Scene {
     this.potRim = new THREE.Mesh(new THREE.TorusGeometry(POT_R, 0.35, 8, 48), this.potMat);
     this.potRim.rotation.x = Math.PI / 2;
     this.potRim.position.y = 0.6;
-    this.scene.add(this.potWall, this.potRim);
+    this.potBottom = new THREE.Mesh(new THREE.CircleGeometry(POT_R, 48), this.potMat);
+    this.potBottom.rotation.x = -Math.PI / 2;
+    this.potBottom.position.y = -1.0;
+    this.scene.add(this.potWall, this.potRim, this.potBottom);
 
     // oil plane
     this.oilGeo = new THREE.PlaneGeometry(OIL_W, OIL_H, OIL_SEG_X, OIL_SEG_Z);
     this.oilGeo.rotateX(-Math.PI / 2);
     this.oilBase = this.oilGeo.attributes.position.array.slice() as Float32Array;
-    this.oilMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.35, metalness: 0.1 });
+    // semi-transparent, glossy — reads as oil, pot bottom shows through
+    this.oilMat = new THREE.MeshStandardMaterial({
+      flatShading: true,
+      roughness: 0.16,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.88,
+    });
     this.oil = new THREE.Mesh(this.oilGeo, this.oilMat);
     this.scene.add(this.oil);
 
@@ -326,6 +337,7 @@ export class Scene {
     const potScale = Math.max(1, (Math.max(this.visHalfW, this.visHalfH) * 2 * 1.25) / (POT_R * 2));
     this.potWall.scale.set(potScale, 1, potScale);
     this.potRim.scale.set(potScale, potScale, 1);
+    this.potBottom.scale.set(potScale, potScale, 1);
   }
 
   /** live audio peak (0..1) — drives the oil agitation directly */
@@ -427,7 +439,7 @@ export class Scene {
     this.ripples.push({ x: px, z: pz, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
     this.spawnFroth(px, pz, 6 + Math.floor(Math.random() * 4), true); // lather where the pop happened
     // toss the kernel: random-direction impulse scaled by the pop strength
-    const imp = 0.9 + this.audioLevel * 1.6 + Math.random() * 0.6;
+    const imp = 2.1 + this.audioLevel * 2.2 + Math.random() * 0.8;
     const ta = Math.random() * Math.PI * 2;
     this.kVel.x += Math.cos(ta) * imp;
     this.kVel.z += Math.sin(ta) * imp;
@@ -537,14 +549,14 @@ export class Scene {
     this.kernelGroup.rotation.y += dt * 0.5;
     const bob = state === 'idle' ? Math.sin(t * 2.1) * 0.06 : 0;
     const tremble = state === 'listening' ? (Math.random() - 0.5) * 0.03 : 0;
-    // continuous audio-level jitter while listening
+    // tiny audio-level jitter while listening (the big tosses come from pops)
     if (state === 'listening' && this.audioLevel > 0.02) {
-      this.kVel.x += (Math.random() - 0.5) * this.audioLevel * 9 * dt;
-      this.kVel.z += (Math.random() - 0.5) * this.audioLevel * 9 * dt;
+      this.kVel.x += (Math.random() - 0.5) * this.audioLevel * 2.5 * dt;
+      this.kVel.z += (Math.random() - 0.5) * this.audioLevel * 2.5 * dt;
     }
-    // spring-damper toward center
-    const ks = 30;
-    const kc = 5;
+    // spring-damper toward center — soft, so the kernel visibly jumps around
+    const ks = 18;
+    const kc = 3.2;
     this.kVel.x += (-this.kOff.x * ks - this.kVel.x * kc) * dt;
     this.kVel.y += (-this.kOff.y * ks - this.kVel.y * kc) * dt;
     this.kVel.z += (-this.kOff.z * ks - this.kVel.z * kc) * dt;

@@ -26,8 +26,8 @@ export interface Theme {
 /** day kitchen */
 export const LIGHT: Theme = {
   bg: '#f3e9d2',
-  oil: '#c9761f',
-  sheen: '#ffcf7a',
+  oil: '#e0a13c',
+  sheen: '#ffd98a',
   kernel: '#e8b64c',
   kernelDark: '#8a5a17',
   kernelPale: '#fff3d0',
@@ -52,8 +52,8 @@ export const LIGHT: Theme = {
 /** night room — the popcorn pops under a warm lamp */
 export const DARK: Theme = {
   bg: '#0a0910',
-  oil: '#453359',
-  sheen: '#b07a44',
+  oil: '#4a2c15',
+  sheen: '#c07a3a',
   kernel: '#f0b850',
   kernelDark: '#5c3a10',
   kernelPale: '#fff0d8',

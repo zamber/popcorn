@@ -39,3 +39,4 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 | POP-24 | Popcorn foam mound: 40 big overlapping emissive-lit puffs heaped above the rim, golden palette, smaller shadow interior — verified at el30/el75 isolation + main victory view, both themes | done | main |
 | POP-25 | Un-burnt the popcorn: no toasted/brown puffs, all cream-white; interior shadow lightened + shrunk, puffs cover the rim | done | main |
 | POP-26 | Kernel toss physics (spring-damper, random-direction impulses on pops scaled by audio level, clamped to visible oil) + victory box cartwheel then pick-up float (bob/spin/tilt), all dt-smoothed | done | main |
+| POP-27 | Oil = semi-transparent glossy golden (pot bottom disc added, shows through); kernel idle-still, stronger pop impulses + softer spring so it visibly jumps around on pops | done | main |
