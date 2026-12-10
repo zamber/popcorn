@@ -88,6 +88,14 @@ export class Scene {
   private audioLevel = 0;
   private targetLevel = 0;
   private boxScale = 0;
+  // kernel toss physics: spring-damper offsets, impulses on pops
+  private kOff = new THREE.Vector3();
+  private kVel = new THREE.Vector3();
+  private kTilt = new THREE.Vector2();
+  private kTiltVel = new THREE.Vector2();
+  // victory box: cartwheel progress + birth time
+  private boxFlip = 0;
+  private boxBornAt = 0;
   private lastHintAt = 0;
   private _lastT = 0;
   // isolation viewer
@@ -418,11 +426,21 @@ export class Scene {
     const pz = Math.sin(a) * d * this.visHalfH;
     this.ripples.push({ x: px, z: pz, r: 0.3, v: 6, amp: 0.95, alpha: 1 });
     this.spawnFroth(px, pz, 6 + Math.floor(Math.random() * 4), true); // lather where the pop happened
+    // toss the kernel: random-direction impulse scaled by the pop strength
+    const imp = 0.9 + this.audioLevel * 1.6 + Math.random() * 0.6;
+    const ta = Math.random() * Math.PI * 2;
+    this.kVel.x += Math.cos(ta) * imp;
+    this.kVel.z += Math.sin(ta) * imp;
+    this.kVel.y += imp * 0.55;
+    this.kTiltVel.x += (Math.random() - 0.5) * 3;
+    this.kTiltVel.y += (Math.random() - 0.5) * 3;
   }
 
   popBox(): void {
     this.boxGroup.visible = true;
     this.boxScale = 0;
+    this.boxFlip = 0;
+    this.boxBornAt = this._lastT;
     this.flash = 1;
     this.excitement = 1;
     this.shimmer = 1;
@@ -433,6 +451,11 @@ export class Scene {
   resetKernel(): void {
     this.boxGroup.visible = false;
     this.boxScale = 0;
+    this.boxFlip = 0;
+    this.kOff.set(0, 0, 0);
+    this.kVel.set(0, 0, 0);
+    this.kTilt.set(0, 0);
+    this.kTiltVel.set(0, 0);
     this.countdownProgress = null;
   }
 
@@ -508,24 +531,62 @@ export class Scene {
       return;
     }
 
-    // kernel: upright oblong (taller than wide), slow rotation + idle bob, trembles while listening
+    // kernel: upright oblong (taller than wide), slow rotation + idle bob,
+    // spring-physics toss on pops (random direction, falls off, stays on the visible oil)
     this.kernelGroup.visible = state !== 'victory';
     this.kernelGroup.rotation.y += dt * 0.5;
     const bob = state === 'idle' ? Math.sin(t * 2.1) * 0.06 : 0;
     const tremble = state === 'listening' ? (Math.random() - 0.5) * 0.03 : 0;
-    this.kernelGroup.position.set(tremble, this.oilY(0, 0, t) + kr * 0.68 + bob, tremble);
+    // continuous audio-level jitter while listening
+    if (state === 'listening' && this.audioLevel > 0.02) {
+      this.kVel.x += (Math.random() - 0.5) * this.audioLevel * 9 * dt;
+      this.kVel.z += (Math.random() - 0.5) * this.audioLevel * 9 * dt;
+    }
+    // spring-damper toward center
+    const ks = 30;
+    const kc = 5;
+    this.kVel.x += (-this.kOff.x * ks - this.kVel.x * kc) * dt;
+    this.kVel.y += (-this.kOff.y * ks - this.kVel.y * kc) * dt;
+    this.kVel.z += (-this.kOff.z * ks - this.kVel.z * kc) * dt;
+    this.kOff.x += this.kVel.x * dt;
+    this.kOff.y += this.kVel.y * dt;
+    this.kOff.z += this.kVel.z * dt;
+    this.kTiltVel.x += (-this.kTilt.x * ks - this.kTiltVel.x * kc) * dt;
+    this.kTiltVel.y += (-this.kTilt.y * ks - this.kTiltVel.y * kc) * dt;
+    this.kTilt.x += this.kTiltVel.x * dt;
+    this.kTilt.y += this.kTiltVel.y * dt;
+    // clamp the toss to the visible oil
+    const maxOff = Math.min(this.visHalfW, this.visHalfH) * 0.55;
+    const offLen = Math.hypot(this.kOff.x, this.kOff.z);
+    if (offLen > maxOff) {
+      this.kOff.x *= maxOff / offLen;
+      this.kOff.z *= maxOff / offLen;
+    }
+    this.kernelGroup.position.set(
+      this.kOff.x + tremble,
+      this.oilY(this.kOff.x, this.kOff.z, t) + kr * 0.68 + bob + this.kOff.y * 0.4,
+      this.kOff.z + tremble,
+    );
     this.kernelGroup.scale.set(kr * 0.62, kr * 1.4, kr * 0.62);
-    this.kernelGroup.rotation.z = tremble;
+    this.kernelGroup.rotation.x = this.kTilt.x;
+    this.kernelGroup.rotation.z = tremble + this.kTilt.y;
 
-    // victory box pops in and slowly rotates; stays until next tap
+    // victory box: cartwheel on pop-in, then floats like a game pick-up
+    // (rises/falls, spins, tilts) — stays until next tap
     if (state === 'victory') {
       if (this.boxScale < 1) this.boxScale = Math.min(1, this.boxScale + dt * 2.2);
       const c1 = 1.70158;
       const e = 1 + (c1 + 1) * Math.pow(this.boxScale - 1, 3) + c1 * Math.pow(this.boxScale - 1, 2);
       const s = Math.max(0.01, e) * kr * 0.85;
       this.boxGroup.scale.set(s, s, s);
-      this.boxGroup.position.y = this.oilY(0, 0, t) + 0.05;
-      this.boxGroup.rotation.y += dt * 0.35;
+      const since = (tMs - this.boxBornAt) / 1000;
+      if (this.boxFlip < 1) this.boxFlip = Math.min(1, since / 1.1);
+      const flipE = 1 - Math.pow(1 - this.boxFlip, 3); // easeOutCubic
+      const cartwheel = (1 - flipE) * Math.PI * 2; // one full flip while rising
+      this.boxGroup.position.y = this.oilY(0, 0, t) + 0.05 + (1 - flipE) * 0.9 + 0.28 * Math.sin(t * 1.15);
+      this.boxGroup.rotation.x = cartwheel + 0.1 * Math.sin(t * 1.25);
+      this.boxGroup.rotation.z = 0.09 * Math.sin(t * 1.6 + 0.8);
+      this.boxGroup.rotation.y += dt * 0.6;
       this.puffsGroup.rotation.y += dt * 0.5; // same direction as the box
     }
 
