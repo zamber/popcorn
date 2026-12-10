@@ -6,7 +6,6 @@ export interface Theme {
   kernelDark: string;
   kernelPale: string;
   popcorn: string[];
-  popcornDark: string;
   boxPaper: string;
   boxStripe: string;
   boxInside: string;
@@ -33,10 +32,9 @@ export const LIGHT: Theme = {
   kernelDark: '#8a5a17',
   kernelPale: '#fff3d0',
   popcorn: ['#fff8e6', '#ffedbe', '#ffe19a', '#ffd36e', '#f7c86a'],
-  popcornDark: '#7a4a12',
   boxPaper: '#fff6e0',
   boxStripe: '#d93636',
-  boxInside: '#6b3d16',
+  boxInside: '#8a5a30',
   accent: '#e0447c',
   wave: '#fff3d6',
   bubble: '#ffe8b4',
@@ -60,10 +58,9 @@ export const DARK: Theme = {
   kernelDark: '#5c3a10',
   kernelPale: '#fff0d8',
   popcorn: ['#ffedbe', '#ffe1a0', '#ffd36e', '#f2c078', '#e0a858'],
-  popcornDark: '#3a2408',
   boxPaper: '#e8d9b8',
   boxStripe: '#b02a4a',
-  boxInside: '#2a1608',
+  boxInside: '#4a2c14',
   accent: '#ff4fa3',
   wave: '#ffd23f',
   bubble: '#8a6a48',

@@ -37,3 +37,4 @@ Stack: Vite + TypeScript + Vitest + d3 + canvas pixel renderer. Local only.
 | POP-22 | Pop ripples/froth clamped to the visible viewport ellipse (computed from camera fov/aspect) — feedback always on screen, incl. narrow viewports | done | main |
 | POP-23 | Widescreen: oil plane + pot scaled to cover any aspect (no side arches); box puff mound 18→26 taller/denser; per-pop tick sound removed (victory chime stays) | done | main |
 | POP-24 | Popcorn foam mound: 40 big overlapping emissive-lit puffs heaped above the rim, golden palette, smaller shadow interior — verified at el30/el75 isolation + main victory view, both themes | done | main |
+| POP-25 | Un-burnt the popcorn: no toasted/brown puffs, all cream-white; interior shadow lightened + shrunk, puffs cover the rim | done | main |

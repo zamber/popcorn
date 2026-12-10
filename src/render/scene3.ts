@@ -210,7 +210,7 @@ export class Scene {
       this.boxGroup.add(rz, rx);
     }
     // warm interior shadow ring (mostly covered by the foam mound)
-    const opening = new THREE.Mesh(new THREE.CircleGeometry(0.9, 4), this.darkMat);
+    const opening = new THREE.Mesh(new THREE.CircleGeometry(0.75, 4), this.darkMat);
     opening.rotation.x = -Math.PI / 2;
     opening.rotation.z = Math.PI / 4;
     opening.position.y = 1.705;
@@ -227,7 +227,7 @@ export class Scene {
       const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.65, emissiveIntensity: 0.35 });
       const puff = new THREE.Mesh(g, m);
       const a = pRand() * Math.PI * 2;
-      const d = Math.pow(pRand(), 0.6) * 0.78; // dense toward the center
+      const d = Math.pow(pRand(), 0.6) * 0.85; // dense toward the center, covering the rim
       puff.position.set(Math.cos(a) * d, 1.66 + (1 - d) * 0.9 + pRand() * 0.3, Math.sin(a) * d);
       puff.rotation.set(pRand() * 3, pRand() * 3, pRand() * 3);
       this.puffsGroup.add(puff);
@@ -283,9 +283,8 @@ export class Scene {
     this.stripeMat.color.set(t.boxStripe);
     this.darkMat.color.set(t.boxInside);
     for (const p of this.puffsGroup.children) {
-      const r = Math.random();
       const m = p.userData.mat as THREE.MeshStandardMaterial;
-      m.color.set(r < 0.2 ? t.popcornDark : t.popcorn[(Math.random() * t.popcorn.length) | 0]);
+      m.color.set(t.popcorn[(Math.random() * t.popcorn.length) | 0]); // cream/white — not burnt
       m.emissive.copy(m.color); // keep the foam luminous in the dark theme too
     }
     this.ambient.color.set(t.ambient);
