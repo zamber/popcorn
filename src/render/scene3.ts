@@ -209,26 +209,26 @@ export class Scene {
       rx.position.set(s * 1.04, 1.72, 0);
       this.boxGroup.add(rz, rx);
     }
-    // warm interior
-    const opening = new THREE.Mesh(new THREE.CircleGeometry(1.0, 4), this.darkMat);
+    // warm interior shadow ring (mostly covered by the foam mound)
+    const opening = new THREE.Mesh(new THREE.CircleGeometry(0.9, 4), this.darkMat);
     opening.rotation.x = -Math.PI / 2;
     opening.rotation.z = Math.PI / 4;
     opening.position.y = 1.705;
     this.boxGroup.add(opening);
-    // puffs overflowing in a proper mound — many, varied sizes, some toasted
+    // foam mound: big overlapping puffs heaped well above the rim
     const pRand = makeRng((Math.random() * 1e9) >>> 0);
-    for (let i = 0; i < 26; i++) {
-      const g = new THREE.IcosahedronGeometry(0.3 + pRand() * 0.3, 0);
+    for (let i = 0; i < 40; i++) {
+      const g = new THREE.IcosahedronGeometry(0.45 + pRand() * 0.35, 0);
       const pos = g.attributes.position;
       for (let k = 0; k < pos.count; k++) {
-        pos.setXYZ(k, pos.getX(k) * (0.8 + pRand() * 0.5), pos.getY(k) * (0.7 + pRand() * 0.5), pos.getZ(k) * (0.8 + pRand() * 0.5));
+        pos.setXYZ(k, pos.getX(k) * (0.75 + pRand() * 0.6), pos.getY(k) * (0.65 + pRand() * 0.5), pos.getZ(k) * (0.75 + pRand() * 0.6));
       }
       g.computeVertexNormals();
-      const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 });
+      const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.65, emissiveIntensity: 0.35 });
       const puff = new THREE.Mesh(g, m);
       const a = pRand() * Math.PI * 2;
-      const d = Math.pow(pRand(), 0.7) * 0.85; // denser toward the center
-      puff.position.set(Math.cos(a) * d, 1.72 + (1 - d) * 0.55 + pRand() * 0.35, Math.sin(a) * d);
+      const d = Math.pow(pRand(), 0.6) * 0.78; // dense toward the center
+      puff.position.set(Math.cos(a) * d, 1.66 + (1 - d) * 0.9 + pRand() * 0.3, Math.sin(a) * d);
       puff.rotation.set(pRand() * 3, pRand() * 3, pRand() * 3);
       this.puffsGroup.add(puff);
       puff.userData.mat = m;
@@ -285,7 +285,8 @@ export class Scene {
     for (const p of this.puffsGroup.children) {
       const r = Math.random();
       const m = p.userData.mat as THREE.MeshStandardMaterial;
-      m.color.set(r < 0.22 ? t.popcornDark : t.popcorn[(Math.random() * t.popcorn.length) | 0]);
+      m.color.set(r < 0.2 ? t.popcornDark : t.popcorn[(Math.random() * t.popcorn.length) | 0]);
+      m.emissive.copy(m.color); // keep the foam luminous in the dark theme too
     }
     this.ambient.color.set(t.ambient);
     this.ambient.intensity = t.ambientIntensity;
